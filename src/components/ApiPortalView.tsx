@@ -1,0 +1,491 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  ALL_OFFER_IDS,
+  API_RATE_LIMIT_WINDOWS,
+  API_UNLIMITED_PLANS,
+  type ApiUnlimitedPlanId,
+  creditsToApproxSearches,
+  METERED_API_KEY_FEE_USD,
+  OFFER_CATALOG,
+  type OfferId,
+} from "@/lib/offers";
+import { CloseIcon, CopyIcon, LayersIcon, SearchIcon } from "./Icons";
+
+interface ApiKeyItem {
+  id: string;
+  name: string;
+  keyPreview: string;
+  keyType: "metered" | "unlimited";
+  allowedOffers: OfferId[];
+  active: boolean;
+  planDurationId?: ApiUnlimitedPlanId | null;
+  expiresAt: string | null;
+  totalRequests: number;
+  totalSpentUsd: number;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+interface ApiPortalViewProps {
+  authenticated: boolean;
+  role: "anon" | "root" | "std" | "key";
+  clientId?: string;
+  creditsUsd: number | null;
+  freeApiKeySlots: number;
+  allowedOffers: OfferId[];
+}
+
+export function ApiPortalView({
+  authenticated,
+  role,
+  clientId,
+  creditsUsd,
+  freeApiKeySlots,
+  allowedOffers,
+}: ApiPortalViewProps) {
+  const [keys, setKeys] = useState<ApiKeyItem[]>([]);
+  const [slotsLeft, setSlotsLeft] = useState(freeApiKeySlots);
+  const [loading, setLoading] = useState(authenticated);
+  const [minting, setMinting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [keyName, setKeyName] = useState("");
+  const [selectedScopes, setSelectedScopes] = useState<OfferId[]>(() =>
+    role === "key" && allowedOffers.length > 0
+      ? allowedOffers.slice(0, 4)
+      : ["email", "phone", "identity"]
+  );
+  const [revealedSecret, setRevealedSecret] = useState<{ name: string; secret: string } | null>(null);
+  const [copiedSecret, setCopiedSecret] = useState(false);
+
+  const [unlimitedPlanId, setUnlimitedPlanId] = useState<ApiUnlimitedPlanId>("api_3m");
+  const [unlimitedScopes, setUnlimitedScopes] = useState<OfferId[]>([...ALL_OFFER_IDS]);
+
+  const loadKeys = useCallback(async () => {
+    if (!authenticated) return;
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await fetch("/api/keys", { cache: "no-store" });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        keys?: ApiKeyItem[];
+        freeApiKeySlots?: number;
+      };
+      if (!res.ok || !data.ok) {
+        setErrorMsg(data.error || "Could not load API keys.");
+        return;
+      }
+      setKeys(data.keys || []);
+      if (typeof data.freeApiKeySlots === "number") setSlotsLeft(data.freeApiKeySlots);
+    } catch {
+      setErrorMsg("Network error loading API keys.");
+    } finally {
+      setLoading(false);
+    }
+  }, [authenticated]);
+
+  useEffect(() => {
+    void loadKeys();
+  }, [loadKeys]);
+
+  const accountOfferSet = new Set(role === "key" ? allowedOffers : ALL_OFFER_IDS);
+
+  async function handleMintMetered(e: React.FormEvent) {
+    e.preventDefault();
+    if (selectedScopes.length === 0) {
+      setErrorMsg("Select at least one service scope checkbox.");
+      return;
+    }
+    setMinting(true);
+    setErrorMsg(null);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/keys", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: keyName.trim() || "OXINT API Key",
+          allowedOffers: selectedScopes,
+          keyType: "metered",
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        apiKey?: ApiKeyItem;
+        secret?: string;
+        feePaidUsd?: number;
+      };
+      if (!res.ok || !data.ok || !data.secret) {
+        setErrorMsg(data.error || "Unable to mint API key.");
+        return;
+      }
+      setRevealedSecret({ name: data.apiKey?.name || "OXINT API Key", secret: data.secret });
+      setKeyName("");
+      setNotice(
+        data.feePaidUsd === 0 && slotsLeft > 0
+          ? "Minted using your included API key slot."
+          : `Minted ($${(data.feePaidUsd ?? METERED_API_KEY_FEE_USD).toFixed(2)} deducted).`
+      );
+      await loadKeys();
+    } catch {
+      setErrorMsg("Network error generating key.");
+    } finally {
+      setMinting(false);
+    }
+  }
+
+  async function handlePatchKey(apiKeyId: string, body: Record<string, unknown>, msg: string) {
+    setErrorMsg(null);
+    const res = await fetch("/api/keys", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKeyId, ...body }),
+    });
+    const data = (await res.json()) as { ok?: boolean; error?: string; rotatedSecret?: string; apiKey?: ApiKeyItem };
+    if (!res.ok || !data.ok) {
+      setErrorMsg(data.error || "Key update failed.");
+      return;
+    }
+    if (data.rotatedSecret) {
+      setRevealedSecret({ name: data.apiKey?.name || "Rotated Key", secret: data.rotatedSecret });
+    }
+    setNotice(msg);
+    await loadKeys();
+  }
+
+  async function handleDeleteKey(apiKeyId: string) {
+    setErrorMsg(null);
+    const res = await fetch("/api/keys", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKeyId }),
+    });
+    if (!res.ok) {
+      setErrorMsg("Failed to revoke API key.");
+      return;
+    }
+    setNotice("API key revoked permanently.");
+    await loadKeys();
+  }
+
+  return (
+    <section className="paper-scope" style={{ padding: "2.25rem max(1rem, 3%) 4rem" }}>
+      <div style={{ maxInlineSize: "1260px", marginInline: "auto", display: "grid", gap: "1.65rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+              <LayersIcon width={20} height={20} style={{ color: "var(--pine)" }} />
+              <h1 style={{ margin: 0, fontSize: "clamp(1.6rem, 3vw, 2.15rem)", fontWeight: 500 }}>
+                Developer &amp; Reseller API Studio
+              </h1>
+            </div>
+            <span className="font-mono" style={{ fontSize: "0.75rem", color: "var(--slate-muted)" }}>
+              4-Window Rate Protection: {API_RATE_LIMIT_WINDOWS.perSecond}/s · {API_RATE_LIMIT_WINDOWS.perMinute}/m · {API_RATE_LIMIT_WINDOWS.perHour}/h · {API_RATE_LIMIT_WINDOWS.perDay.toLocaleString()}/24h
+            </span>
+          </div>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <Link href="/api-docs" className="paper-btn" style={{ textDecoration: "none" }}>
+              Read API Docs v1
+            </Link>
+            <Link href="/pricing#api" className="pine-submit-btn" style={{ textDecoration: "none" }}>
+              API Pricing
+            </Link>
+          </div>
+        </div>
+
+        {!authenticated ? (
+          <div className="ivory-card" style={{ padding: "2rem", textAlign: "center", display: "grid", gap: "0.9rem", maxInlineSize: "620px", marginInline: "auto" }}>
+            <h2 style={{ margin: 0, fontSize: "1.45rem", fontWeight: 500 }}>
+              Generate &amp; Resell Your Own OSINT API Keys
+            </h2>
+            <p style={{ margin: 0, fontSize: "0.9rem", color: "var(--slate-muted)", lineHeight: 1.55 }}>
+              Sign in or create an account to mint Metered <code className="font-mono">ox_live_...</code> API keys ($1 creation, $0.0133/lookup = 750 searches/$10) or launch an Unlimited API key.
+            </p>
+            <div style={{ display: "flex", justifyContent: "center", gap: "0.65rem", flexWrap: "wrap" }}>
+              <Link href="/?next=/api-access" prefetch={false} className="pine-submit-btn" style={{ textDecoration: "none" }}>
+                Sign In / Register →
+              </Link>
+              <Link href="/checkout?kind=api_unlimited&plan=api_3m" prefetch={false} className="paper-btn" style={{ textDecoration: "none" }}>
+                Buy Unlimited API ($40–$199)
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Account Summary Banner */}
+            <div className="ivory-card" style={{ padding: "1.1rem 1.35rem", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.85rem" }}>
+              <div className="font-mono" style={{ display: "flex", gap: "1rem", flexWrap: "wrap", fontSize: "0.8rem" }}>
+                <span>Client: <strong>{clientId || "SYSTEM"}</strong></span>
+                <span style={{ color: "var(--pine)", fontWeight: 700 }}>
+                  Balance: {creditsUsd === null ? "Unlimited" : `$${creditsUsd.toFixed(4)} (~${creditsToApproxSearches(creditsUsd).toLocaleString()} searches)`}
+                </span>
+                <span>Free Key Slots: <strong>{slotsLeft}</strong></span>
+              </div>
+              <Link href="/checkout?kind=topup&amount=15" className="paper-btn" style={{ textDecoration: "none", fontSize: "0.78rem" }}>
+                + Top Up Balance (+10% Bonus ≥$15)
+              </Link>
+            </div>
+
+            {errorMsg && (
+              <div className="ivory-card" role="alert" style={{ padding: "0.9rem 1.1rem", borderColor: "var(--slate)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+                <span style={{ fontWeight: 600, fontSize: "0.88rem" }}>{errorMsg}</span>
+                <button type="button" className="paper-btn" onClick={() => setErrorMsg(null)}>Dismiss</button>
+              </div>
+            )}
+
+            {notice && (
+              <div className="ivory-card" style={{ padding: "0.8rem 1.1rem", borderColor: "var(--pine)", color: "var(--pine)", fontWeight: 600, fontSize: "0.86rem" }}>
+                {notice}
+              </div>
+            )}
+
+            {revealedSecret && (
+              <div className="slate-scope" style={{ backgroundColor: "var(--slate)", color: "var(--ivory)", padding: "1.2rem 1.35rem", borderRadius: "0.85rem", border: "1px solid var(--mist)", display: "grid", gap: "0.55rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.6rem" }}>
+                  <span className="font-mono" style={{ fontSize: "0.72rem", color: "var(--mist)", textTransform: "uppercase" }}>
+                    SAVE YOUR API SECRET ({revealedSecret.name}) — SHOWN ONCE
+                  </span>
+                  <button type="button" className="slate-btn" style={{ padding: "0.2rem 0.45rem" }} onClick={() => setRevealedSecret(null)}>
+                    <CloseIcon width={13} height={13} />
+                  </button>
+                </div>
+                <code className="font-mono" style={{ fontSize: "1rem", wordBreak: "break-all", color: "var(--ivory)" }}>
+                  {revealedSecret.secret}
+                </code>
+                <button
+                  type="button"
+                  className="slate-btn"
+                  style={{ justifySelf: "start" }}
+                  onClick={() => {
+                    navigator.clipboard?.writeText(revealedSecret.secret);
+                    setCopiedSecret(true);
+                    setTimeout(() => setCopiedSecret(false), 1400);
+                  }}
+                >
+                  <CopyIcon width={14} height={14} />
+                  <span>{copiedSecret ? "Copied ✓" : "Copy API Key"}</span>
+                </button>
+              </div>
+            )}
+
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "1.25rem", alignItems: "start" }}>
+              {/* Card 1: Metered Key ($1 / Free Slot) */}
+              <form className="ivory-card" onSubmit={handleMintMetered} style={{ padding: "1.35rem", display: "grid", gap: "0.95rem" }}>
+                <div>
+                  <strong style={{ fontSize: "1.08rem" }}>Create Metered API Key</strong>
+                  <span style={{ display: "block", fontSize: "0.78rem", color: "var(--slate-muted)" }}>
+                    {slotsLeft > 0
+                      ? `Uses 1 of ${slotsLeft} free API slot(s) · deducts searches from account balance ($10 = 750 lookups).`
+                      : `Creation fee: $${METERED_API_KEY_FEE_USD.toFixed(2)} from account balance · pay-per-query on unlocked scopes.`}
+                  </span>
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, marginBlockEnd: "0.28rem" }}>Key Name</label>
+                  <input
+                    type="text"
+                    className="ivory-input"
+                    placeholder="e.g. Telegram Reseller Bot"
+                    value={keyName}
+                    onChange={(e) => setKeyName(e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <span style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, marginBlockEnd: "0.4rem" }}>
+                    Endpoint Scopes ({selectedScopes.length} selected)
+                  </span>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 155px), 1fr))", gap: "0.42rem" }}>
+                    {OFFER_CATALOG.map((offer) => {
+                      const unlockedOnAcct = accountOfferSet.has(offer.id);
+                      const checked = selectedScopes.includes(offer.id) && unlockedOnAcct;
+                      return (
+                        <label
+                          key={offer.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "0.42rem",
+                            padding: "0.42rem 0.55rem",
+                            borderRadius: "0.45rem",
+                            border: checked ? "1px solid var(--pine)" : "1px solid var(--border-paper)",
+                            backgroundColor: !unlockedOnAcct ? "rgba(35,52,64,0.04)" : checked ? "rgba(46,68,61,0.08)" : "var(--paper)",
+                            fontSize: "0.76rem",
+                            opacity: unlockedOnAcct ? 1 : 0.55,
+                            cursor: unlockedOnAcct ? "pointer" : "not-allowed",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={!unlockedOnAcct}
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedScopes((prev) =>
+                                prev.includes(offer.id) ? prev.filter((x) => x !== offer.id) : [...prev, offer.id]
+                              )
+                            }
+                            style={{ accentColor: "var(--pine)" }}
+                          />
+                          <span>{offer.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <button type="submit" className="pine-submit-btn" disabled={minting}>
+                  <SearchIcon width={15} height={15} />
+                  <span>
+                    {minting
+                      ? "Generating..."
+                      : slotsLeft > 0
+                        ? "Mint API Key (Free Slot)"
+                        : `Mint Metered API Key ($${METERED_API_KEY_FEE_USD.toFixed(2)})`}
+                  </span>
+                </button>
+              </form>
+
+              {/* Card 2: Unlimited API Key Checkout Builder */}
+              <div className="ivory-card" style={{ padding: "1.35rem", display: "grid", gap: "0.95rem" }}>
+                <div>
+                  <strong style={{ fontSize: "1.08rem" }}>Buy Unlimited API Key (Zero Per-Call Cost)</strong>
+                  <span style={{ display: "block", fontSize: "0.78rem", color: "var(--slate-muted)" }}>
+                    3 req/s · 120 req/m · 600 req/h · 4,500 req/24h across selected endpoints.
+                  </span>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 120px), 1fr))", gap: "0.45rem" }}>
+                  {API_UNLIMITED_PLANS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className={unlimitedPlanId === p.id ? "pine-submit-btn" : "paper-btn"}
+                      style={{ padding: "0.55rem 0.65rem", display: "grid", gap: "0.1rem", textAlign: "left" }}
+                      onClick={() => setUnlimitedPlanId(p.id)}
+                    >
+                      <span style={{ fontSize: "0.78rem", fontWeight: 700 }}>{p.durationLabel}</span>
+                      <span className="font-mono" style={{ fontSize: "0.9rem" }}>${p.priceUsd}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <span style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, marginBlockEnd: "0.4rem" }}>
+                    Unlimited API Scopes ({unlimitedScopes.length}/{OFFER_CATALOG.length})
+                  </span>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 155px), 1fr))", gap: "0.42rem" }}>
+                    {OFFER_CATALOG.map((offer) => {
+                      const checked = unlimitedScopes.includes(offer.id);
+                      return (
+                        <label
+                          key={offer.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "0.42rem",
+                            padding: "0.42rem 0.55rem",
+                            borderRadius: "0.45rem",
+                            border: checked ? "1px solid var(--pine)" : "1px solid var(--border-paper)",
+                            backgroundColor: checked ? "rgba(46,68,61,0.08)" : "var(--paper)",
+                            fontSize: "0.76rem",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setUnlimitedScopes((prev) =>
+                                prev.includes(offer.id) ? prev.filter((x) => x !== offer.id) : [...prev, offer.id]
+                              )
+                            }
+                            style={{ accentColor: "var(--pine)" }}
+                          />
+                          <span>{offer.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <Link
+                  href={`/checkout?kind=api_unlimited&plan=${unlimitedPlanId}&offers=${encodeURIComponent(unlimitedScopes.join(","))}`}
+                  className="pine-submit-btn"
+                  style={{ textDecoration: "none", textAlign: "center" }}
+                >
+                  Continue to OxaPay Checkout →
+                </Link>
+              </div>
+            </div>
+
+            {/* Active API Keys List */}
+            <div className="ivory-card" style={{ padding: "1.35rem", display: "grid", gap: "0.85rem" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <h2 style={{ margin: 0, fontSize: "1.2rem", fontWeight: 500 }}>Your API Keys ({keys.length})</h2>
+                <button type="button" className="paper-btn" onClick={() => void loadKeys()}>Refresh</button>
+              </div>
+
+              {loading && keys.length === 0 ? (
+                <p style={{ margin: 0, color: "var(--slate-muted)" }}>Loading keys...</p>
+              ) : keys.length === 0 ? (
+                <p style={{ margin: 0, color: "var(--slate-muted)" }}>No API keys minted yet. Create one above.</p>
+              ) : (
+                <div style={{ display: "grid", gap: "0.7rem" }}>
+                  {keys.map((k) => (
+                    <article key={k.id} style={{ padding: "0.95rem 1.05rem", borderRadius: "0.7rem", border: "1px solid var(--border-paper)", backgroundColor: "var(--paper)", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "0.65rem" }}>
+                      <div style={{ display: "grid", gap: "0.3rem" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", flexWrap: "wrap" }}>
+                          <strong>{k.name}</strong>
+                          <code className="font-mono" style={{ fontSize: "0.75rem", padding: "0.12rem 0.45rem", borderRadius: "0.35rem", backgroundColor: "var(--ivory)", border: "1px solid var(--border-paper)" }}>
+                            {k.keyPreview}
+                          </code>
+                          <span className="font-mono" style={{ fontSize: "0.7rem", fontWeight: 700, padding: "0.1rem 0.45rem", borderRadius: "999px", backgroundColor: k.keyType === "unlimited" ? "var(--slate)" : "rgba(46,68,61,0.14)", color: k.keyType === "unlimited" ? "var(--mist)" : "var(--pine)" }}>
+                            {k.keyType.toUpperCase()}
+                          </span>
+                          <span style={{ fontSize: "0.72rem", fontWeight: 700, color: k.active ? "var(--pine)" : "var(--slate-muted)" }}>
+                            {k.active ? "Active" : "Paused"}
+                          </span>
+                        </div>
+                        <div className="font-mono" style={{ fontSize: "0.73rem", color: "var(--slate-muted)", display: "flex", gap: "0.85rem", flexWrap: "wrap" }}>
+                          <span>Requests: {k.totalRequests}</span>
+                          <span>Spent: ${k.totalSpentUsd.toFixed(4)}</span>
+                          {k.expiresAt && <span>Expires: {new Date(k.expiresAt).toLocaleDateString()}</span>}
+                        </div>
+                        <div className="entity-chip-wrap">
+                          {k.allowedOffers.map((o) => (
+                            <span key={o} className="entity-chip" style={{ fontSize: "0.68rem", padding: "0.1rem 0.4rem" }}>
+                              {o}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} onClick={() => void handlePatchKey(k.id, { rotateSecret: true }, "API secret rotated")}>
+                          Rotate
+                        </button>
+                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} onClick={() => void handlePatchKey(k.id, { active: !k.active }, k.active ? "Key paused" : "Key resumed")}>
+                          {k.active ? "Pause" : "Resume"}
+                        </button>
+                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} onClick={() => void handleDeleteKey(k.id)}>
+                          Revoke
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

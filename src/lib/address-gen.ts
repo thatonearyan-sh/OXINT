@@ -1,0 +1,298 @@
+/**
+ * Offline Country -> State -> City synthetic address & persona generator.
+ * Uses realistic postal ranges, city localities, and phone formatting for test/OPSEC workflows.
+ */
+
+export interface CitySpec {
+  city: string;
+  localities: string[];
+  postalPrefix: string;
+  postalRange?: [number, number];
+  postalMode: "in_pin" | "us_zip" | "uk_post" | "de_plz";
+  phonePrefix: string;
+}
+
+export interface StateSpec {
+  state: string;
+  stateCode: string;
+  cities: CitySpec[];
+}
+
+export interface CountrySpec {
+  code: string;
+  name: string;
+  firstNames: string[];
+  lastNames: string[];
+  streets: string[];
+  states: StateSpec[];
+}
+
+export interface GeneratedAddress {
+  fullName: string;
+  streetAddress: string;
+  locality: string;
+  city: string;
+  state: string;
+  stateCode: string;
+  postalCode: string;
+  country: string;
+  countryCode: string;
+  phone: string;
+  dob: string;
+}
+
+export const ADDRESS_COUNTRIES: CountrySpec[] = [
+  {
+    code: "IN",
+    name: "India",
+    firstNames: ["Aarav", "Rohan", "Kabir", "Vivaan", "Aditya", "Ananya", "Priya", "Meera", "Sneha", "Diya", "Karan", "Siddharth"],
+    lastNames: ["Sharma", "Verma", "Patel", "Mehta", "Nair", "Kulkarni", "Reddy", "Gupta", "Kapoor", "Desai", "Singh", "Iyer"],
+    streets: ["MG Road", "Station Road", "Link Road", "Park Street", "Cross Road", "Main Avenue", "Garden Lane", "Market Road"],
+    states: [
+      {
+        state: "Maharashtra",
+        stateCode: "MH",
+        cities: [
+          { city: "Mumbai", localities: ["Bandra West", "Andheri East", "Colaba", "Powai", "Dadar"], postalPrefix: "4000", postalRange: [1, 98], postalMode: "in_pin", phonePrefix: "+91 98" },
+          { city: "Pune", localities: ["Koregaon Park", "Kothrud", "Viman Nagar", "Baner", "Shivajinagar"], postalPrefix: "4110", postalRange: [1, 57], postalMode: "in_pin", phonePrefix: "+91 98" },
+          { city: "Nagpur", localities: ["Dharampeth", "Sitabuldi", "Civil Lines", "Sadar"], postalPrefix: "4400", postalRange: [1, 35], postalMode: "in_pin", phonePrefix: "+91 94" },
+          { city: "Thane", localities: ["Ghodbandar Road", "Vartak Nagar", "Majiwada", "Naupada"], postalPrefix: "4006", postalRange: [1, 15], postalMode: "in_pin", phonePrefix: "+91 99" },
+        ],
+      },
+      {
+        state: "Delhi",
+        stateCode: "DL",
+        cities: [
+          { city: "New Delhi", localities: ["Connaught Place", "Hauz Khas", "Lajpat Nagar", "Karol Bagh", "Saket"], postalPrefix: "1100", postalRange: [1, 49], postalMode: "in_pin", phonePrefix: "+91 98" },
+          { city: "Dwarka", localities: ["Sector 6", "Sector 10", "Sector 12", "Sector 22"], postalPrefix: "1100", postalRange: [75, 78], postalMode: "in_pin", phonePrefix: "+91 97" },
+        ],
+      },
+      {
+        state: "Karnataka",
+        stateCode: "KA",
+        cities: [
+          { city: "Bengaluru", localities: ["Indiranagar", "Koramangala", "Jayanagar", "Whitefield", "HSR Layout"], postalPrefix: "5600", postalRange: [1, 99], postalMode: "in_pin", phonePrefix: "+91 98" },
+          { city: "Mysuru", localities: ["Gokulam", "Vijayanagar", "Saraswathipuram", "Kuvempunagar"], postalPrefix: "5700", postalRange: [1, 26], postalMode: "in_pin", phonePrefix: "+91 94" },
+        ],
+      },
+      {
+        state: "Tamil Nadu",
+        stateCode: "TN",
+        cities: [
+          { city: "Chennai", localities: ["Adyar", "Anna Nagar", "T. Nagar", "Velachery", "Mylapore"], postalPrefix: "6000", postalRange: [1, 99], postalMode: "in_pin", phonePrefix: "+91 98" },
+          { city: "Coimbatore", localities: ["RS Puram", "Gandhipuram", "Peelamedu", "Race Course"], postalPrefix: "6410", postalRange: [1, 45], postalMode: "in_pin", phonePrefix: "+91 99" },
+        ],
+      },
+      {
+        state: "Telangana",
+        stateCode: "TS",
+        cities: [
+          { city: "Hyderabad", localities: ["Banjara Hills", "Jubilee Hills", "Madhapur", "Gachibowli", "Begumpet"], postalPrefix: "5000", postalRange: [1, 89], postalMode: "in_pin", phonePrefix: "+91 98" },
+        ],
+      },
+      {
+        state: "Gujarat",
+        stateCode: "GJ",
+        cities: [
+          { city: "Ahmedabad", localities: ["Navrangpura", "Satellite", "Bodakdev", "Prahlad Nagar"], postalPrefix: "3800", postalRange: [1, 61], postalMode: "in_pin", phonePrefix: "+91 98" },
+          { city: "Surat", localities: ["Adajan", "Vesu", "Piplod", "Athwa Lines"], postalPrefix: "3950", postalRange: [1, 17], postalMode: "in_pin", phonePrefix: "+91 99" },
+        ],
+      },
+      {
+        state: "West Bengal",
+        stateCode: "WB",
+        cities: [
+          { city: "Kolkata", localities: ["Salt Lake Sector V", "Ballygunge", "Park Circus", "New Alipore"], postalPrefix: "7000", postalRange: [1, 99], postalMode: "in_pin", phonePrefix: "+91 98" },
+        ],
+      },
+      {
+        state: "Uttar Pradesh",
+        stateCode: "UP",
+        cities: [
+          { city: "Noida", localities: ["Sector 18", "Sector 62", "Sector 50", "Sector 137"], postalPrefix: "2013", postalRange: [1, 13], postalMode: "in_pin", phonePrefix: "+91 99" },
+          { city: "Lucknow", localities: ["Gomti Nagar", "Hazratganj", "Aliganj", "Indira Nagar"], postalPrefix: "2260", postalRange: [1, 29], postalMode: "in_pin", phonePrefix: "+91 94" },
+        ],
+      },
+      {
+        state: "Rajasthan",
+        stateCode: "RJ",
+        cities: [
+          { city: "Jaipur", localities: ["Malviya Nagar", "Vaishali Nagar", "C-Scheme", "Mansarovar"], postalPrefix: "3020", postalRange: [1, 33], postalMode: "in_pin", phonePrefix: "+91 98" },
+        ],
+      },
+      {
+        state: "Haryana",
+        stateCode: "HR",
+        cities: [
+          { city: "Gurugram", localities: ["DLF Phase 3", "Sohna Road", "Cyber City", "Sector 56"], postalPrefix: "1220", postalRange: [1, 18], postalMode: "in_pin", phonePrefix: "+91 98" },
+        ],
+      },
+    ],
+  },
+  {
+    code: "US",
+    name: "United States",
+    firstNames: ["Liam", "Noah", "Ethan", "Mason", "Lucas", "Olivia", "Emma", "Sophia", "Chloe", "Hannah"],
+    lastNames: ["Miller", "Carter", "Bennett", "Parker", "Brooks", "Reed", "Morgan", "Cooper", "Hayes", "Foster"],
+    streets: ["Oak Street", "Maple Avenue", "Sunset Blvd", "Pine Drive", "Cedar Lane", "Broadway", "Market Street"],
+    states: [
+      {
+        state: "California",
+        stateCode: "CA",
+        cities: [
+          { city: "Los Angeles", localities: ["Silver Lake", "Westwood", "Venice", "Downtown"], postalPrefix: "900", postalRange: [1, 68], postalMode: "us_zip", phonePrefix: "+1 310" },
+          { city: "San Francisco", localities: ["SoMa", "Mission District", "Pacific Heights", "Hayes Valley"], postalPrefix: "941", postalRange: [2, 34], postalMode: "us_zip", phonePrefix: "+1 415" },
+          { city: "San Jose", localities: ["Willow Glen", "Santana Row", "Berryessa"], postalPrefix: "951", postalRange: [10, 48], postalMode: "us_zip", phonePrefix: "+1 408" },
+        ],
+      },
+      {
+        state: "New York",
+        stateCode: "NY",
+        cities: [
+          { city: "New York City", localities: ["Chelsea", "Midtown", "Tribeca", "Upper West Side"], postalPrefix: "100", postalRange: [1, 38], postalMode: "us_zip", phonePrefix: "+1 212" },
+          { city: "Brooklyn", localities: ["Williamsburg", "Park Slope", "DUMBO"], postalPrefix: "112", postalRange: [1, 35], postalMode: "us_zip", phonePrefix: "+1 718" },
+        ],
+      },
+      {
+        state: "Texas",
+        stateCode: "TX",
+        cities: [
+          { city: "Austin", localities: ["South Congress", "Zilker", "East Austin"], postalPrefix: "787", postalRange: [1, 59], postalMode: "us_zip", phonePrefix: "+1 512" },
+          { city: "Houston", localities: ["Montrose", "Midtown", "The Heights"], postalPrefix: "770", postalRange: [2, 98], postalMode: "us_zip", phonePrefix: "+1 713" },
+        ],
+      },
+      {
+        state: "Washington",
+        stateCode: "WA",
+        cities: [
+          { city: "Seattle", localities: ["Capitol Hill", "Ballard", "Belltown"], postalPrefix: "981", postalRange: [1, 44], postalMode: "us_zip", phonePrefix: "+1 206" },
+        ],
+      },
+    ],
+  },
+  {
+    code: "UK",
+    name: "United Kingdom",
+    firstNames: ["Oliver", "George", "Harry", "Arthur", "Amelia", "Isla", "Charlotte", "Grace"],
+    lastNames: ["Taylor", "Davies", "Evans", "Wilson", "Johnson", "Wright", "Walker", "Hughes"],
+    streets: ["High Street", "King's Road", "Victoria Road", "Station Road", "Church Lane", "Park Avenue"],
+    states: [
+      {
+        state: "England",
+        stateCode: "ENG",
+        cities: [
+          { city: "London", localities: ["Camden", "Shoreditch", "Kensington", "Soho"], postalPrefix: "SW1A", postalMode: "uk_post", phonePrefix: "+44 77" },
+          { city: "Manchester", localities: ["Deansgate", "Northern Quarter", "Didsbury"], postalPrefix: "M1", postalMode: "uk_post", phonePrefix: "+44 78" },
+        ],
+      },
+      {
+        state: "Scotland",
+        stateCode: "SCT",
+        cities: [
+          { city: "Edinburgh", localities: ["Old Town", "New Town", "Leith"], postalPrefix: "EH1", postalMode: "uk_post", phonePrefix: "+44 79" },
+        ],
+      },
+    ],
+  },
+  {
+    code: "DE",
+    name: "Germany",
+    firstNames: ["Lukas", "Jonas", "Maximilian", "Felix", "Mia", "Emma", "Hannah", "Lena"],
+    lastNames: ["Müller", "Schmidt", "Weber", "Wagner", "Becker", "Hoffmann", "Schäfer", "Koch"],
+    streets: ["Hauptstraße", "Bahnhofstraße", "Friedrichstraße", "Goethestraße", "Schulstraße"],
+    states: [
+      {
+        state: "Berlin",
+        stateCode: "BE",
+        cities: [
+          { city: "Berlin", localities: ["Mitte", "Kreuzberg", "Charlottenburg", "Prenzlauer Berg"], postalPrefix: "101", postalRange: [15, 79], postalMode: "de_plz", phonePrefix: "+49 17" },
+        ],
+      },
+      {
+        state: "Bavaria",
+        stateCode: "BY",
+        cities: [
+          { city: "Munich", localities: ["Schwabing", "Maxvorstadt", "Bogenhausen"], postalPrefix: "803", postalRange: [31, 39], postalMode: "de_plz", phonePrefix: "+49 15" },
+        ],
+      },
+    ],
+  },
+];
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function pick<T>(arr: T[]): T {
+  return arr[randInt(0, arr.length - 1)];
+}
+
+function buildPostalCode(spec: CitySpec): string {
+  const [low, high] = spec.postalRange || [1, 99];
+  const tail = String(randInt(low, high)).padStart(2, "0");
+  if (spec.postalMode === "uk_post") {
+    const letters = "ABCDEFGHJKLMNPRSTUVWXY";
+    return `${spec.postalPrefix} ${randInt(1, 9)}${letters[randInt(0, letters.length - 1)]}${letters[randInt(0, letters.length - 1)]}`;
+  }
+  return `${spec.postalPrefix}${tail}`;
+}
+
+function buildPhone(countryCode: string, phonePrefix: string): string {
+  if (countryCode === "IN") {
+    return `${phonePrefix}${String(randInt(10000000, 99999999))}`;
+  }
+  if (countryCode === "US") {
+    return `${phonePrefix}-${randInt(200, 989)}-${randInt(1000, 9999)}`;
+  }
+  if (countryCode === "UK") {
+    return `${phonePrefix}${randInt(10, 99)} ${randInt(100000, 999999)}`;
+  }
+  return `${phonePrefix}${randInt(10000000, 99999999)}`;
+}
+
+/** Generate N synthetic addresses matching a specific Country -> State -> City selection. */
+export function generateSyntheticAddresses(opts: {
+  countryCode: string;
+  stateName?: string;
+  cityName?: string;
+  count?: number;
+}): GeneratedAddress[] {
+  const country = ADDRESS_COUNTRIES.find((c) => c.code === opts.countryCode) || ADDRESS_COUNTRIES[0];
+  const stateObj =
+    (opts.stateName ? country.states.find((s) => s.state === opts.stateName) : null) || pick(country.states);
+  const cityObj =
+    (opts.cityName ? stateObj.cities.find((c) => c.city === opts.cityName) : null) || pick(stateObj.cities);
+
+  const count = Math.max(1, Math.min(20, opts.count ?? 1));
+  const out: GeneratedAddress[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const first = pick(country.firstNames);
+    const last = pick(country.lastNames);
+    const locality = pick(cityObj.localities);
+    const street = pick(country.streets);
+    const houseNo = country.code === "IN" ? `${pick(["Flat", "Plot", "H.No"])} ${randInt(12, 490)}, ${randInt(1, 14)}B` : `${randInt(101, 4899)}`;
+    const streetAddress =
+      country.code === "DE" ? `${street} ${randInt(1, 140)}, ${locality}` : `${houseNo} ${street}, ${locality}`;
+
+    const year = randInt(1985, 2004);
+    const month = String(randInt(1, 12)).padStart(2, "0");
+    const day = String(randInt(1, 28)).padStart(2, "0");
+
+    out.push({
+      fullName: `${first} ${last}`,
+      streetAddress,
+      locality,
+      city: cityObj.city,
+      state: stateObj.state,
+      stateCode: stateObj.stateCode,
+      postalCode: buildPostalCode(cityObj),
+      country: country.name,
+      countryCode: country.code,
+      phone: buildPhone(country.code, cityObj.phonePrefix),
+      dob: `${year}-${month}-${day}`,
+    });
+  }
+
+  return out;
+}
