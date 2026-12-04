@@ -9,6 +9,7 @@ import type { ApiKeyPublicInfo, KeyStatusValue, KeyWalletMode } from "@/lib/api-
 import type { usageView } from "@/lib/api-usage";
 import { ALL_OFFER_IDS, OFFER_CATALOG, type OfferId } from "@/lib/offers";
 import type { UpstreamChannelPolicy, UpstreamChannelSnapshot } from "@/lib/upstream-health";
+import type { OneTimeSecrets } from "./OneTimeSecretsDialog";
 
 interface ClientRef {
   id: string;
@@ -19,6 +20,7 @@ interface ClientRef {
 interface BatchMintedItem {
   apiKey: ApiKeyPublicInfo;
   secret: string;
+  webhookSigningSecret?: string;
 }
 
 interface Props {
@@ -27,7 +29,7 @@ interface Props {
   upstreamHealth: UpstreamChannelSnapshot[];
   onRefresh: () => Promise<void>;
   onNotify?: (msg: string) => void;
-  onSecretRevealed: (banner: { title: string; clientId?: string; passcode: string }) => void;
+  onSecretRevealed: (secrets: OneTimeSecrets) => void;
 }
 
 const list = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
@@ -124,7 +126,6 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
   const [initialStatus, setInitialStatus] = useState<KeyStatusValue>("active");
   const [statusNote, setStatusNote] = useState("");
   const [minting, setMinting] = useState(false);
-  const [batchMinted, setBatchMinted] = useState<BatchMintedItem[] | null>(null);
 
   // Per-key inline edit & usage drawer
   const [editing, setEditing] = useState<string | null>(null);
@@ -246,7 +247,6 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
     }
     setMinting(true);
     setError(null);
-    setBatchMinted(null);
     try {
       const dayNum = Math.max(1, Math.min(3650, Number(days) || 30));
       const payload: Record<string, unknown> = {
@@ -288,13 +288,24 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
         return;
       }
       if (Array.isArray(data.batch)) {
-        setBatchMinted(data.batch);
-        onNotify?.(`Minted ${data.batch.length} isolated API keys`);
+        const batch = data.batch as BatchMintedItem[];
+        const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+        const csv = ["Name,KeySecret,Mode,Scopes", ...batch.map((item) => [item.apiKey.name, item.secret, item.apiKey.billingMode, item.apiKey.allowedOffers.join(" ")].map(csvCell).join(","))].join("\n");
+        onSecretRevealed({
+          title: `${batch.length} New API Keys`,
+          entries: batch.flatMap((item) => [
+            { label: `${item.apiKey.name} API key`, value: item.secret },
+            ...(item.webhookSigningSecret ? [{ label: `${item.apiKey.name} webhook signing secret`, value: item.webhookSigningSecret }] : []),
+          ]), csv,
+        });
+        onNotify?.(`Minted ${batch.length} isolated API keys`);
       } else {
         onSecretRevealed({
           title: `New Developer API Key (${data.apiKey?.name || "API"})`,
-          clientId: data.apiKey?.billingMode?.toUpperCase(),
-          passcode: data.secret,
+          entries: [
+            { label: "API key", value: data.secret },
+            ...(data.webhookSigningSecret ? [{ label: "Webhook signing secret", value: data.webhookSigningSecret }] : []),
+          ],
         });
         onNotify?.("Developer API key minted");
       }
@@ -323,7 +334,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
       if (data.rotatedSecret) {
         onSecretRevealed({
           title: `Rotated API Key (${data.apiKey?.name || "API"})`,
-          passcode: data.rotatedSecret,
+          entries: [{ label: "API key", value: data.rotatedSecret }],
         });
       }
       onNotify?.(msg);
@@ -600,23 +611,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
         </div>
       </form>
 
-      {batchMinted && (
-        <div className="slate-scope" style={{ backgroundColor: "var(--slate)", color: "var(--ivory)", padding: "1rem", borderRadius: "0.75rem", display: "grid", gap: "0.6rem" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-            <strong className="font-mono" style={{ fontSize: "0.78rem" }}>BATCH MINTED ({batchMinted.length} KEYS — SAVE NOW)</strong>
-            <div style={{ display: "flex", gap: "0.4rem" }}>
-              <button type="button" className="slate-btn" onClick={() => {
-                const csv = ["Name,KeySecret,Mode,Scopes", ...batchMinted.map((b) => `"${b.apiKey.name}","${b.secret}","${b.apiKey.billingMode}","${b.apiKey.allowedOffers.join(" ")}"`)].join("\n");
-                downloadFile("oxint-api-keys-batch.csv", csv, "text/csv;charset=utf-8");
-              }}>Download CSV</button>
-              <button type="button" className="slate-btn" onClick={() => setBatchMinted(null)}>Close</button>
-            </div>
-          </div>
-          <pre style={{ margin: 0, maxBlockSize: "180px", overflow: "auto", fontSize: "0.72rem" }}>
-            {batchMinted.map((b) => `${b.apiKey.name}: ${b.secret}`).join("\n")}
-          </pre>
-        </div>
-      )}
+      <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--slate-muted)" }}>Existing secrets can’t be revealed. To get a new one, rotate the key and save it when the window appears.</p>
 
       {/* Active & Historic Key Ledger */}
       {apiKeys.length > 0 && (
@@ -678,7 +673,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
                       downloadFile(`oxint-${slug}-guide.html`, html, "text/html;charset=utf-8");
                     }}>HTML Kit</button>
                     <button type="button" className="paper-btn" style={{ fontSize: "0.7rem", padding: "0.2rem 0.45rem" }} disabled={busy} onClick={() => {
-                      if (window.confirm(`Rotate secret for ${k.name}?`)) void patchKey(k.id, { rotateSecret: true }, "Secret rotated");
+                      if (window.confirm(`Rotate the API key for ${k.name}? The old key will stop working immediately. Save and share the new key securely.`)) void patchKey(k.id, { rotateSecret: true }, "Secret rotated");
                     }}>Rotate</button>
                     <button type="button" className="paper-btn" style={{ fontSize: "0.7rem", padding: "0.2rem 0.45rem", color: "#8C3027" }} disabled={busy} onClick={() => {
                       if (window.confirm(`Permanently delete ${k.name}?`)) void deleteKey(k.id);

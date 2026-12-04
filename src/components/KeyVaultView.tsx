@@ -14,7 +14,8 @@ import {
 import type { ApiKeyPublicInfo } from "@/lib/api-keys";
 import type { UpstreamChannelSnapshot } from "@/lib/upstream-health";
 import { ClientCheckupPanel, type CheckupData } from "./ClientCheckupPanel";
-import { CloseIcon, CopyIcon, LayersIcon, SearchIcon } from "./Icons";
+import { CloseIcon, LayersIcon, SearchIcon } from "./Icons";
+import { OneTimeSecretsDialog, type OneTimeSecrets } from "./OneTimeSecretsDialog";
 import { VaultApiKeysPanel } from "./VaultApiKeysPanel";
 import { VoucherVaultPanel } from "./VoucherVaultPanel";
 
@@ -130,11 +131,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
   const [creditsInput, setCreditsInput] = useState("");
   const [dailyLimitInput, setDailyLimitInput] = useState("");
   const [selectedOffers, setSelectedOffers] = useState<OfferId[]>(["email", "phone", "identity"]);
-  const [mintedBanner, setMintedBanner] = useState<{
-    title: string;
-    clientId?: string;
-    passcode: string;
-  } | null>(null);
+  const [oneTimeSecrets, setOneTimeSecrets] = useState<OneTimeSecrets | null>(null);
 
   // Direct inline editor state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -259,10 +256,10 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         setErrorMsg(userFacingError(data?.error, `Failed to create key (${res.status}).`, res.status));
         return;
       }
-      setMintedBanner({
+      setOneTimeSecrets({
         title: `New Passcode (${data.key?.fullName || data.key?.label || "Client"})`,
         clientId: data.key?.clientId,
-        passcode: data.passcode,
+        entries: [{ label: "Passcode", value: data.passcode }],
       });
       setFullName("");
       setEmail("");
@@ -292,7 +289,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
     setEditAdjustDelta("");
   }
 
-  async function patchKey(payload: Record<string, unknown>, successMsg: string) {
+  async function patchKey(payload: Record<string, unknown>, successMsg: string, onSuccess?: (data: { passcode?: string }) => void) {
     setSavingEdit(true);
     setErrorMsg(null);
     try {
@@ -306,6 +303,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         setErrorMsg(userFacingError(data?.error, "Update failed.", res.status));
         return null;
       }
+      onSuccess?.(data);
       onNotify?.(successMsg);
       await fetchVault();
       return data;
@@ -347,17 +345,17 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
   }
 
   async function rotatePasscode(k: VaultKeyEntry) {
-    const res = await patchKey(
+    if (!window.confirm(`Create a new passcode for ${k.clientId}? The old passcode will stop working. Save and share the new one securely.`)) return;
+    await patchKey(
       { keyId: k.id, rotatePasscode: true },
-      `New passcode minted for ${k.clientId}`
+      `New passcode minted for ${k.clientId}`,
+      (data) => {
+        if (data.passcode) setOneTimeSecrets({
+          title: `Rotated Passcode (${k.fullName})`, clientId: k.clientId,
+          entries: [{ label: "Passcode", value: data.passcode }],
+        });
+      }
     );
-    if (res?.passcode) {
-      setMintedBanner({
-        title: `Rotated Passcode (${k.fullName})`,
-        clientId: k.clientId,
-        passcode: res.passcode,
-      });
-    }
   }
 
   async function kickSession(sessionId: string) {
@@ -502,38 +500,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         </div>
       )}
 
-      {mintedBanner && (
-        <div className="slate-scope" style={{ backgroundColor: "var(--slate)", color: "var(--ivory)", padding: "1.15rem 1.35rem", borderRadius: "0.85rem", border: "1px solid var(--mist)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem", flexWrap: "wrap" }}>
-            <div>
-              <div className="font-mono" style={{ fontSize: "0.72rem", color: "var(--mist)", textTransform: "uppercase" }}>
-                {mintedBanner.title} {mintedBanner.clientId ? `· ${mintedBanner.clientId}` : ""}
-              </div>
-              <div className="font-mono" style={{ fontSize: "1.35rem", fontWeight: 700, letterSpacing: "0.06em", marginBlockStart: "0.2rem" }}>
-                {mintedBanner.passcode}
-              </div>
-            </div>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button
-                type="button"
-                className="slate-btn"
-                onClick={() => {
-                  navigator.clipboard?.writeText(
-                    `${mintedBanner.clientId ? `Client ID: ${mintedBanner.clientId}\n` : ""}Passcode: ${mintedBanner.passcode}`
-                  );
-                  onNotify?.("Credentials copied");
-                }}
-              >
-                <CopyIcon width={14} height={14} />
-                <span>Copy</span>
-              </button>
-              <button type="button" className="slate-btn" onClick={() => setMintedBanner(null)}>
-                <CloseIcon width={14} height={14} />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {oneTimeSecrets && <OneTimeSecretsDialog data={oneTimeSecrets} onClose={() => setOneTimeSecrets(null)} />}
 
       {/* Create Client Key Form */}
       <form className="ivory-card" onSubmit={handleCreateKey} style={{ padding: "1.25rem 1.4rem", display: "grid", gap: "1rem" }}>
@@ -656,6 +623,8 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
             </div>
           )}
         </div>
+
+        <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--slate-muted)" }}>Existing passcodes can’t be revealed. Use New Code to create one and save it when the window appears.</p>
 
         {loading && keys.length === 0 ? (
           <div className="ivory-card" style={{ padding: "1.5rem", color: "var(--slate-muted)" }}>Loading keys...</div>
@@ -991,7 +960,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         upstreamHealth={upstreamHealth}
         onRefresh={fetchVault}
         onNotify={onNotify}
-        onSecretRevealed={setMintedBanner}
+        onSecretRevealed={setOneTimeSecrets}
       />
 
       {orders.length > 0 && (
