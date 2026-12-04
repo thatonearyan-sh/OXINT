@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ALL_OFFER_IDS,
@@ -16,87 +16,75 @@ import {
   TIME_PASS_PLANS,
   type OfferId,
 } from "@/lib/offers";
-import { ChevronDownIcon } from "./Icons";
 
-function PlanMoreDetails({
-  rows,
-  dark = false,
-}: {
+
+function PlanMoreDetails({ rows, name, price, description, href, action }: {
   rows: { label: string; value: string }[];
-  dark?: boolean;
+  name: string;
+  price: string;
+  description: string;
+  href: string;
+  action: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const animationRef = useRef<Animation | null>(null);
+  const closingRef = useRef(false);
+  const titleId = useId();
 
-  return (
-    <div style={{ display: "grid", gap: "0.35rem" }}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((p) => !p)}
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "0.45rem",
-          inlineSize: "100%",
-          padding: "0.38rem 0.6rem",
-          borderRadius: "0.45rem",
-          border: dark ? "1px solid rgba(169, 201, 213, 0.28)" : "1px solid var(--border-paper)",
-          backgroundColor: dark ? "rgba(255, 252, 245, 0.06)" : "var(--paper)",
-          color: dark ? "var(--mist)" : "var(--pine)",
-          fontSize: "0.76rem",
-          fontWeight: 700,
-          cursor: "pointer",
-        }}
-      >
-        <span>{open ? "Hide full specs" : "View more details"}</span>
-        <ChevronDownIcon
-          width={14}
-          height={14}
-          style={{
-            transform: open ? "rotate(180deg)" : "rotate(0deg)",
-            transition: "transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-        />
-      </button>
+  function openDetails() {
+    const dialog = dialogRef.current;
+    const card = triggerRef.current?.closest<HTMLElement>(".pricing-plan-card");
+    if (!dialog || dialog.open) return;
+    const from = card?.getBoundingClientRect();
+    dialog.showModal();
+    if (!from || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const to = dialog.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2);
+    const dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    animationRef.current = dialog.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${Math.min(1, from.width / to.width)}, ${Math.min(1, from.height / to.height)})`, opacity: 0.35 },
+      { transform: "translate(0, 0) scale(1)", opacity: 1 },
+    ], { duration: 520, easing: "cubic-bezier(.16, 1, .3, 1)" });
+  }
 
-      <div className="faq-acc-body" data-open={open ? "true" : "false"} aria-hidden={!open}>
-        <div className="faq-acc-inner">
-          <div
-            style={{
-              marginBlockStart: "0.2rem",
-              padding: "0.62rem 0.72rem",
-              borderRadius: "0.5rem",
-              border: dark ? "1px solid rgba(169, 201, 213, 0.2)" : "1px solid var(--border-paper)",
-              backgroundColor: dark ? "rgba(26, 40, 50, 0.55)" : "var(--paper)",
-              display: "grid",
-              gap: "0.38rem",
-              fontSize: "0.75rem",
-            }}
-          >
-            {rows.map((r) => (
-              <div
-                key={r.label}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "baseline",
-                  gap: "0.65rem",
-                  borderBlockEnd: dark ? "1px solid rgba(255,252,245,0.08)" : "1px solid rgba(222,221,212,0.55)",
-                  paddingBlockEnd: "0.24rem",
-                }}
-              >
-                <span style={{ opacity: 0.78 }}>{r.label}</span>
-                <strong className="font-mono" style={{ textAlign: "right", fontSize: "0.72rem" }}>
-                  {r.value}
-                </strong>
-              </div>
-            ))}
-          </div>
-        </div>
+  function closeDetails() {
+    const dialog = dialogRef.current;
+    if (!dialog?.open || closingRef.current) return;
+    animationRef.current?.cancel();
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      dialog.close();
+      return;
+    }
+    closingRef.current = true;
+    const animation = dialog.animate([
+      { opacity: 1, transform: "translateY(0) scale(1)" },
+      { opacity: 0, transform: "translateY(12px) scale(.97)" },
+    ], { duration: 190, easing: "ease-in", fill: "forwards" });
+    animation.finished.catch(() => {}).then(() => {
+      if (dialog.open) dialog.close();
+      animation.cancel();
+      closingRef.current = false;
+    });
+  }
+
+  return <>
+    <button ref={triggerRef} type="button" className="plan-details-trigger" aria-haspopup="dialog" onClick={openDetails}>
+      <span>View plan details</span><span aria-hidden="true">↗</span>
+    </button>
+    <dialog className="plan-detail-dialog" ref={dialogRef} aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); closeDetails(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) closeDetails(); }}>
+      <div className="plan-detail-panel">
+        <div className="plan-detail-header"><div><span className="plan-detail-eyebrow">OXINT / PLAN NOTES</span><h2 id={titleId}>{name}</h2></div><button type="button" className="plan-detail-close" aria-label="Close plan details" onClick={closeDetails}>×</button></div>
+        <div className="plan-detail-lead"><strong className="plan-detail-price">{price}</strong><p className="plan-detail-intro">{description}</p></div>
+        <div className="plan-detail-section-label">WHAT’S INCLUDED <span aria-hidden="true">↘</span></div>
+        <dl className="plan-detail-rows">{rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
+        <Link href={href} prefetch={false} className="plan-detail-done">{action} <span aria-hidden="true">↗</span></Link>
       </div>
-    </div>
-  );
+    </dialog>
+  </>;
 }
 
 interface PricingCatalogViewProps {
@@ -145,10 +133,10 @@ export function PricingCatalogView({
   }, [customOffers, authenticated, ownedSet]);
 
   return (
-    <section className="paper-scope" style={{ padding: "2.25rem max(1rem, 3%) 4rem" }}>
+    <section className="paper-scope field-pricing-catalog" style={{ padding: "2.25rem max(1rem, 3%) 4rem" }}>
       <div style={{ maxInlineSize: "1260px", marginInline: "auto", display: "grid", gap: "2rem" }}>
         {/* Header */}
-        <div style={{ display: "grid", gap: "0.65rem", textAlign: "center", maxInlineSize: "760px", marginInline: "auto" }}>
+        <div className="field-pricing-masthead" style={{ display: "grid", gap: "0.65rem" }}>
           <span
             className="font-mono"
             style={{
@@ -159,13 +147,13 @@ export function PricingCatalogView({
               textTransform: "uppercase",
             }}
           >
-            $10 = 750 Searches · Transparent Crypto Billing via OxaPay
+            FIELD NOTES / PLANS & ACCESS
           </span>
           <h1 style={{ margin: 0, fontSize: "clamp(1.85rem, 4vw, 2.75rem)", fontWeight: 500, lineHeight: 1.15 }}>
-            Plans, Unlimited Passes &amp; Developer API
+            Choose your plan.
           </h1>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.96rem", lineHeight: 1.55 }}>
-            Start free with {freeDailyLimit} daily searches, unlock lifetime/credit tiers, or mint metered &amp; unlimited <code className="font-mono">ox_live_...</code> keys.
+            Start with {freeDailyLimit} free searches a day. Compare packs, passes and API access.
           </p>
 
           {/* View Switcher */}
@@ -173,7 +161,7 @@ export function PricingCatalogView({
             className="paper-tab-bar"
             role="tablist"
             aria-label="Pricing categories"
-            style={{ inlineSize: "fit-content", maxInlineSize: "100%", marginInline: "auto", marginBlockStart: "0.5rem" }}
+            style={{ inlineSize: "fit-content", maxInlineSize: "100%", marginBlockStart: "1rem" }}
           >
             {[
               { id: "packs" as const, label: "Credit Packs" },
@@ -202,7 +190,7 @@ export function PricingCatalogView({
             {sectionTab === "packs" && (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: "1rem", alignItems: "stretch" }}>
                 {/* Free Explorer */}
-                <article className="ivory-card" style={{ padding: "1.45rem", display: "grid", gap: "0.9rem", alignContent: "space-between" }}>
+                <article className="ivory-card pricing-plan-card" style={{ padding: "1.45rem", display: "grid", gap: "0.9rem", alignContent: "space-between" }}>
                   <div style={{ display: "grid", gap: "0.65rem" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <strong style={{ fontSize: "1.15rem" }}>Free Explorer</strong>
@@ -220,7 +208,7 @@ export function PricingCatalogView({
                       <li style={{ color: "var(--slate-muted)" }}>Depth capped at 100 · No batch/exports</li>
                     </ul>
 
-                    <PlanMoreDetails
+                    <PlanMoreDetails name="Free Explorer" price="$0" description="A simple place to start, with free searches each day." href={authenticated ? "/" : "/?signup=1"} action={authenticated ? "Open workspace" : "Create free account"}
                       rows={[
                         { label: "Result Depth Cap", value: "100 / query" },
                         { label: "Unlocked Scopes", value: `${FREE_TIER_OFFERS.length}/12 modules` },
@@ -242,7 +230,7 @@ export function PricingCatalogView({
                   return (
                     <article
                       key={pkg.id}
-                      className={isPopular ? "slate-scope" : "ivory-card"}
+                      className={`pricing-plan-card ${isPopular ? "slate-scope" : "ivory-card"}`}
                       style={{
                         padding: "1.45rem",
                         display: "grid",
@@ -288,14 +276,13 @@ export function PricingCatalogView({
                           </li>
                         </ul>
 
-                        <PlanMoreDetails
-                          dark={isPopular}
+                        <PlanMoreDetails name={pkg.name} price={`$${pkg.priceUsd}`} description={pkg.tagline} href={`/checkout?kind=package&plan=${pkg.id}`} action={`Choose ${pkg.name}`}
                           rows={[
                             { label: "Result Depth Cap", value: `${pkg.maxQueryLimit.toLocaleString()} / query` },
                             { label: "Daily Free Quota", value: `${pkg.dailyFreeLimit} / day (resets UTC)` },
                             { label: "Wallet Credits", value: `$${pkg.includedCreditsUsd}.00 (~${searches.toLocaleString()} searches)` },
                             { label: "Batch Files & Exports", value: pkg.offers.includes("batch") ? "25x + CSV/MD/creds.txt" : "Single lookups + tools" },
-                            { label: "Concurrent Devices", value: `${pkg.maxSessions} slots + session kick` },
+                            { label: "Concurrent Devices", value: `${pkg.maxSessions} devices` },
                             { label: "Unlocked Scopes", value: `${pkg.offers.length}/12 modules` },
                             { label: "Developer API", value: "Metered ($1 mint fee)" },
                           ]}
@@ -337,7 +324,7 @@ export function PricingCatalogView({
                     return (
                       <article
                         key={pass.id}
-                        className={pass.flagship ? "slate-scope" : "ivory-card"}
+                        className={`pricing-plan-card ${pass.flagship ? "slate-scope" : "ivory-card"}`}
                         style={{
                           padding: "1.45rem",
                           display: "grid",
@@ -383,8 +370,7 @@ export function PricingCatalogView({
                             ))}
                           </ul>
 
-                          <PlanMoreDetails
-                            dark={Boolean(pass.flagship)}
+                          <PlanMoreDetails name={pass.name} price={`$${pass.priceUsd}`} description={`${pass.durationLabel} access with a daily search allowance.`} href={`/checkout?kind=pass&plan=${pass.id}`} action={`Choose ${pass.name}`}
                             rows={[
                               { label: "Access Duration", value: pass.durationDays ? `${pass.durationDays} days` : "Permanent (No expiry)" },
                               { label: "Daily Fair-Use Cap", value: `${pass.dailyFairUseLimit.toLocaleString()} searches/day` },
@@ -392,7 +378,7 @@ export function PricingCatalogView({
                               { label: "Batch Target Cap", value: `${pass.maxBatchSize}x per request` },
                               { label: "Concurrent Devices", value: `${pass.maxSessions} devices` },
                               { label: "Wallet API Bonus", value: pass.bonusCreditsUsd > 0 ? `+$${pass.bonusCreditsUsd}.00 credits` : "Web lookups covered" },
-                              { label: "Free API Key Slots", value: pass.freeApiKeySlots > 0 ? `${pass.freeApiKeySlots} slot(s) ($${pass.freeApiKeySlots} saved)` : "Standard ($1 mint)" },
+                              { label: "Free API Key Slots", value: pass.freeApiKeySlots > 0 ? `${pass.freeApiKeySlots} slot(s) ($${pass.freeApiKeySlots} saved)` : "Standard ($1 creation)" },
                               { label: "Unlocked Modules", value: `${pass.offers.length}/12 scopes` },
                             ]}
                           />
@@ -460,6 +446,7 @@ export function PricingCatalogView({
                   Custom Deposit Amount (USD, min $5)
                 </label>
                 <input
+                  aria-label="Custom deposit amount in US dollars"
                   type="number"
                   min={5}
                   step="1"
@@ -498,9 +485,9 @@ export function PricingCatalogView({
           <div id="api" style={{ display: "grid", gap: "1.2rem" }}>
             <div className="ivory-card" style={{ padding: "1.35rem", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem" }}>
               <div style={{ display: "grid", gap: "0.25rem", maxInlineSize: "660px" }}>
-                <strong style={{ fontSize: "1.1rem" }}>Metered API Key (`ox_live_...`) — ${METERED_API_KEY_FEE_USD} Key Creation</strong>
+                <strong style={{ fontSize: "1.1rem" }}>Metered API Key — ${METERED_API_KEY_FEE_USD} Key Creation</strong>
                 <span style={{ fontSize: "0.84rem", color: "var(--slate-muted)" }}>
-                  Select exact endpoint scopes via checkboxes, deducts from your USD wallet at $0.01333/lookup (`750/$10`). Free slots included in Yearly ($49) &amp; Lifetime ($69).
+                  Choose which services your key can use. Metered searches cost about $0.01333 each (750 for $10); other services have their own rates. Yearly and Lifetime passes include free key slots.
                 </span>
               </div>
               <Link href="/api-access" className="pine-submit-btn" style={{ textDecoration: "none" }}>
@@ -509,7 +496,7 @@ export function PricingCatalogView({
             </div>
 
             <div className="ivory-card" style={{ padding: "1.1rem 1.35rem", display: "grid", gap: "0.4rem" }}>
-              <strong style={{ fontSize: "0.95rem" }}>Unlimited API Key Multi-Window Rate SLA</strong>
+              <strong style={{ fontSize: "0.95rem" }}>Unlimited API request limits</strong>
               <div className="font-mono" style={{ fontSize: "0.8rem", color: "var(--pine)", display: "flex", gap: "1rem", flexWrap: "wrap" }}>
                 <span>Burst: {API_RATE_LIMIT_WINDOWS.perSecond} req/sec</span>
                 <span>Sustained: {API_RATE_LIMIT_WINDOWS.perMinute} req/min</span>
@@ -522,7 +509,7 @@ export function PricingCatalogView({
               {API_UNLIMITED_PLANS.map((plan) => (
                 <article
                   key={plan.id}
-                  className={plan.popular ? "slate-scope" : "ivory-card"}
+                  className={`pricing-plan-card ${plan.popular ? "slate-scope" : "ivory-card"}`}
                   style={{
                     padding: "1.35rem",
                     borderRadius: "0.95rem",
@@ -545,10 +532,9 @@ export function PricingCatalogView({
                       ${plan.priceUsd}
                     </div>
                     <div style={{ fontSize: "0.8rem", opacity: 0.85 }}>
-                      Zero per-query deductions for {plan.durationDays} days. Pick your API endpoint checkboxes at checkout.
+                      Zero per-query deductions for {plan.durationDays} days. Choose your API services at checkout.
                     </div>
-                    <PlanMoreDetails
-                      dark={Boolean(plan.popular)}
+                    <PlanMoreDetails name={`${plan.durationLabel} Unlimited API`} price={`$${plan.priceUsd}`} description={`API access for ${plan.durationDays} days, with no per-query deductions.`} href={`/checkout?kind=api_unlimited&plan=${plan.id}`} action={`Choose ${plan.durationLabel}`}
                       rows={[
                         { label: "Active Validity", value: `${plan.durationDays} days` },
                         { label: "Per-Second Burst", value: `${API_RATE_LIMIT_WINDOWS.perSecond} req / sec` },

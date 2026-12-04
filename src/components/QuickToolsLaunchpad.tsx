@@ -37,18 +37,18 @@ export function QuickToolsLaunchpad({
   const approxSearches = creditsUsd !== null ? creditsToApproxSearches(creditsUsd) : null;
 
   return (
-    <section style={{ display: "grid", gap: "1rem", marginBlockEnd: "2.25rem" }}>
+    <section className="field-workspace-tools" style={{ display: "grid", gap: "1rem", marginBlockEnd: "2.25rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "0.6rem" }}>
         <div>
           <h2 style={{ margin: 0, fontSize: "clamp(1.3rem, 2.3vw, 1.65rem)", fontWeight: 500 }}>
             Tools &amp; Utilities
           </h2>
           <span style={{ fontSize: "0.84rem", color: "var(--slate-muted)" }}>
-            Decode PANs, look up IFSC or India pincodes, check DNS/IP records, and generate test addresses
+            Six tools for identifiers, networks and test data
           </span>
         </div>
         <Link href="/tools" className="paper-btn" style={{ textDecoration: "none", fontSize: "0.8rem" }}>
-          Open Full Tools Hub →
+          Explore tools →
         </Link>
       </div>
 

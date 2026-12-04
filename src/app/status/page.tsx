@@ -7,9 +7,9 @@ import { getSharedPageBootstrap } from "@/lib/server-page-props";
 export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
-  title: "System Status, API Latency & Settlement Health",
+  title: "Service Status",
   description:
-    "Live uptime monitor for OXINT search engine, API latency, automated settlement gateway, and /api/v1 rate windows.",
+    "Check available OXINT service information and find support if you need help.",
   path: "/status",
 });
 
@@ -19,7 +19,7 @@ export default async function StatusPage() {
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main style={{ flex: 1 }}>
+      <main className="field-interior" style={{ flex: 1 }}>
         <StatusPageView initialHealth={null} />
       </main>
       <SiteFooter />

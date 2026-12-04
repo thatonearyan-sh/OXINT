@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -570,7 +572,7 @@ export function OxintApp({
             throw new DOMException("Aborted", "AbortError");
           }
           if (chunks.length > 1) {
-            setBatchProgress(`Chunk ${idx + 1}/${chunks.length}`);
+            setBatchProgress(`Searching group ${idx + 1} of ${chunks.length}`);
           }
 
           const chunkTimer = setTimeout(() => controller.abort(), 42_000);
@@ -617,7 +619,7 @@ export function OxintApp({
           if (res.status === 401) {
             setAuthenticated(false);
             if (chunkData?.kicked) setKickedNotice(true);
-            setErrorMsg(chunkData?.error || "Session locked. Please enter your passcode.");
+            setErrorMsg(userFacingError(chunkData?.error, "Session locked. Please enter your passcode.", res.status));
             return;
           }
 
@@ -637,10 +639,10 @@ export function OxintApp({
 
           if (!res.ok || !chunkData || !chunkData.ok) {
             const msg =
-              chunkData?.error ||
-              (res.status === 504
-                ? "Upstream timed out (504). Try lowering Limit or retrying remaining targets."
-                : `Backend error (${res.status}).`);
+              userFacingError(chunkData?.error,
+              res.status === 504
+                ? "The search took too long. Try a lower result limit or retry the remaining searches."
+                : "Could not complete the search. Please try again.", res.status);
             if (mergedResults.length > 0) {
               setFailedBatchItems(items.slice(idx * effectiveBatchSize));
             }
@@ -735,7 +737,7 @@ export function OxintApp({
           }
           setErrorMsg("Search stopped or timed out. Partial results (if any) are shown below.");
         } else {
-          setErrorMsg("Network error contacting backend.");
+          setErrorMsg("Could not connect. Check your connection and try again.");
         }
       } finally {
         isRunningRef.current = false;
@@ -880,6 +882,9 @@ export function OxintApp({
       } catch {
         // Ignore history error
       }
+      // The sign-in form now follows a long editorial landing page; return the
+      // newly mounted workspace to its search controls rather than the old scroll position.
+      requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
       router.refresh();
     },
     [router, showToast]
@@ -1036,7 +1041,7 @@ export function OxintApp({
           loading: false,
           kind,
           value,
-          error: data.error || `Enrichment failed (${res.status}).`,
+          error: userFacingError(data.error, "Could not complete the lookup. Please try again.", res.status),
         });
         return;
       }
@@ -1048,7 +1053,7 @@ export function OxintApp({
         result: data.result,
       });
     } catch {
-      setEnrichBanner({ loading: false, kind, value, error: "Network error fetching enrichment." });
+      setEnrichBanner({ loading: false, kind, value, error: "Could not complete the lookup. Check your connection and try again." });
     }
   }, []);
 
@@ -1127,7 +1132,7 @@ export function OxintApp({
 
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
-      <Navbar
+      {!isLocked && <Navbar
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onResetHome={handleResetHome}
@@ -1152,7 +1157,7 @@ export function OxintApp({
         onLogout={handleLogout}
         historyCount={history.length}
         savedCount={savedRecords.length}
-      />
+      />}
 
       {isLocked ? (
         <main style={{ flex: 1 }}>
@@ -1197,7 +1202,7 @@ export function OxintApp({
             />
           )}
 
-          <div id="workspace-results" className="workspace-main">
+          <div id="workspace-results" className="workspace-main field-workspace">
             {errorMsg && (
               <div
                 role="alert"
@@ -1308,7 +1313,7 @@ export function OxintApp({
                         </strong>
                         {enrichBanner.cached && (
                           <span style={{ fontSize: "0.7rem", fontWeight: 700, padding: "0.1rem 0.45rem", borderRadius: "999px", backgroundColor: "var(--ivory)", border: "1px solid var(--border-paper)" }}>
-                            Cached ($0)
+                            Previous result · $0
                           </span>
                         )}
                       </div>
@@ -1343,7 +1348,7 @@ export function OxintApp({
                   >
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <span className="font-mono" style={{ fontSize: "0.78rem", color: "var(--pine)", fontWeight: 600 }}>
-                        {batchProgress ? `Running ${batchProgress}...` : "Querying index..."}
+                        {batchProgress ? `Running ${batchProgress}...` : "Searching..."}
                       </span>
                       <button type="button" className="paper-btn" onClick={handleCancelSearch}>
                         Stop
@@ -1452,6 +1457,7 @@ export function OxintApp({
       )}
 
       <SiteFooter
+        hideMobileNav={isLocked}
         activeHomeTab={activeTab}
         onHomeTabSelect={handleSelectTab}
         onHomeReset={handleResetHome}

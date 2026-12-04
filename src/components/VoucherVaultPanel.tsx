@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useCallback, useEffect, useState } from "react";
 import { API_UNLIMITED_PLANS, PACKAGE_PLANS, TIME_PASS_PLANS } from "@/lib/offers";
 import type { PurchaseKind } from "@/lib/oxapay";
@@ -73,7 +75,7 @@ export function VoucherVaultPanel({ onNotify }: { onNotify?: (msg: string) => vo
       });
       const data = (await res.json()) as { ok?: boolean; error?: string; code?: string; voucher?: VoucherRow };
       if (!res.ok || !data.ok || !data.code || !data.voucher) {
-        setErrorMsg(data.error || "Could not mint voucher.");
+        setErrorMsg(userFacingError(data.error, "Could not mint voucher.", res.status));
         return;
       }
       setMintedResult({ code: data.code, benefitLabel: data.voucher.benefitLabel });
@@ -175,6 +177,7 @@ export function VoucherVaultPanel({ onNotify }: { onNotify?: (msg: string) => vo
             Benefit Type
           </label>
           <select
+            aria-label="Benefit type"
             className="ivory-input"
             value={kind}
             onChange={(e) => {
@@ -212,7 +215,7 @@ export function VoucherVaultPanel({ onNotify }: { onNotify?: (msg: string) => vo
             <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.24rem" }}>
               Plan Tier
             </label>
-            <select className="ivory-input" value={planId} onChange={(e) => setPlanId(e.target.value)}>
+            <select aria-label="Plan tier" className="ivory-input" value={planId} onChange={(e) => setPlanId(e.target.value)}>
               {kind === "pass" &&
                 TIME_PASS_PLANS.map((p) => (
                   <option key={p.id} value={p.id}>

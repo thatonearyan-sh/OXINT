@@ -17,7 +17,7 @@ export async function generateMetadata({
   return buildPageMetadata({
     title: "OxaPay Crypto Checkout — Plans, Passes, Top-Ups & Unlimited API",
     description:
-      "Upgrade your OXINT account or mint a new workspace via OxaPay (USDT, BTC, SOL, TON, TRX) with 5% underpayment tolerance and instant email credential delivery.",
+      "Upgrade your OXINT account or get access through OxaPay. Review payment options, order details and recovery information at checkout.",
     path: "/checkout",
     noIndex: hasOrderToken,
   });
@@ -45,7 +45,7 @@ export default async function CheckoutPage({
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main style={{ flex: 1 }}>
+      <main className="field-interior" style={{ flex: 1 }}>
         <CheckoutPageView
           oxapayReady={boot.oxapayReady}
           turnstileSiteKey={boot.turnstileSiteKey}

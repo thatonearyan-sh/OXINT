@@ -20,7 +20,7 @@ export default async function AccountPage() {
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main style={{ flex: 1 }}>
+      <main className="field-interior" style={{ flex: 1 }}>
         <AccountPortalView authenticated={boot.session.authenticated} />
       </main>
       <SiteFooter />

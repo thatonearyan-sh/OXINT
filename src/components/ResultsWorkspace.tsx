@@ -270,7 +270,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({
           </div>
           <div className="font-serif tabular-nums" style={{ fontSize: "1.45rem", fontWeight: 500, color: "var(--pine)" }}>
             {response.cacheHits === response.count
-              ? "Cached ($0)"
+              ? "Previous result · $0"
               : `$${response.totalCostUsd.toFixed(4)}`}
           </div>
           {typeof response.freeRequestsLeft === "number" && (
@@ -436,7 +436,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.55rem" }}>
           <span>
             Target: <code className="font-mono">{activeResult.effectiveQuery}</code>
-            {activeResult.cached ? " • Cached ($0)" : ` • $${activeResult.billedCostUsd.toFixed(4)}`}
+            {activeResult.cached ? " • Previous result · $0" : ` • $${activeResult.billedCostUsd.toFixed(4)}`}
             {maskPii && " • PII Masked"}
           </span>
           {activeResult.cached && onForceRefresh && (
@@ -446,7 +446,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({
               style={{ padding: "0.18rem 0.55rem", fontSize: "0.73rem" }}
               onClick={() => onForceRefresh(activeResult.query)}
             >
-              Re-fetch Fresh
+              Search again
             </button>
           )}
         </div>
@@ -531,7 +531,7 @@ export const ResultsWorkspace = memo(function ResultsWorkspace({
           </div>
 
           <p style={{ margin: "0.75rem 0 0", fontSize: "0.77rem", color: "rgba(255, 252, 245, 0.72)" }}>
-            Offline format decode only (not an NSDL/KYC holder lookup).
+            Checks format only; it does not verify the holder’s identity.
           </p>
         </div>
       )}

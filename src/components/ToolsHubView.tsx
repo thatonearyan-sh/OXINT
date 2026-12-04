@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { OfferId } from "@/lib/offers";
-import { SEO_TOOL_PAGES } from "@/lib/seo";
+
 import { PanAnalyzerView } from "./PanAnalyzerView";
 
 interface ToolsHubViewProps {
@@ -23,52 +23,27 @@ export function ToolsHubView({
 }: ToolsHubViewProps) {
   const router = useRouter();
   const isLocked = authRequired && !authenticated;
+  const returnTo = initialTool ? `/tools?tool=${encodeURIComponent(initialTool)}` : "/tools";
+  const signInHref = `/?next=${encodeURIComponent(returnTo)}`;
+  const signupHref = `/?signup=1&next=${encodeURIComponent(returnTo)}`;
+  const tools = [
+    ["PAN decoder", "Check PAN format and holder class in single or batch mode.", "pan"],
+    ["IFSC lookup", "Find bank, branch and MICR details from an IFSC.", "ifsc"], ["Pincode lookup", "Find post offices and postal circles by Indian PIN.", "pincode"],
+    ["IP lookup", "Explore approximate IP location, ISP and network.", "ip"], ["Domain DNS", "Inspect DNS records and available registration details.", "domain"],
+    ["Address generator", "Create synthetic addresses for development and testing.", "address"]
+  ] as const;
 
   return (
     <section className="paper-scope" style={{ padding: "2rem max(1rem, 3%) 4rem" }}>
       <div style={{ maxInlineSize: "1260px", marginInline: "auto", display: "grid", gap: "1.5rem" }}>
         {isLocked ? (
-          <div style={{ display: "grid", gap: "1.15rem" }}>
-            <div className="ivory-card" style={{ padding: "1.25rem 1.35rem", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.9rem" }}>
-              <div style={{ display: "grid", gap: "0.25rem", maxInlineSize: "62ch" }}>
-                <h1 style={{ margin: 0, fontSize: "clamp(1.4rem, 3vw, 1.95rem)", fontWeight: 500 }}>Intelligence Tools Suite</h1>
-                <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.86rem", lineHeight: 1.5 }}>
-                  Sign in or create a free account (5 searches/day) to run all 6 utilities live.
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                <Link href="/?next=/tools" prefetch={false} className="pine-submit-btn" style={{ textDecoration: "none", fontSize: "0.84rem" }}>
-                  Sign In →
-                </Link>
-                <Link href="/?signup=1&next=/tools" prefetch={false} className="paper-btn" style={{ textDecoration: "none", fontSize: "0.84rem" }}>
-                  Free Account (5/day)
-                </Link>
-                <Link href="/pricing" className="paper-btn" style={{ textDecoration: "none", fontSize: "0.84rem" }}>
-                  Plans
-                </Link>
-              </div>
+          <div className="field-tools-page">
+            <div className="field-tools-masthead">
+              <div><p className="field-eyebrow">03 / The field kit</p><h1>Look closer.</h1><p>Six tools for identifiers, networks and test data.</p><div className="field-inline-actions"><Link href={signInHref} className="pine-submit-btn">Sign in →</Link><Link href={signupHref} className="paper-btn">Create account</Link><Link href="/pricing" className="paper-btn">Plans</Link></div></div>
+              <img src="/assets/field-notes/wayfinding.webp" alt="Illustrated signpost overlooking a network of islands" />
             </div>
-
-            <div className="tools-selector-grid">
-              {SEO_TOOL_PAGES.map((tool) => (
-                <Link
-                  key={tool.slug}
-                  href={`/tools/${tool.slug}`}
-                  className="ivory-card tool-selector-card"
-                  style={{ textDecoration: "none", color: "inherit", minWidth: 0 }}
-                >
-                  <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: "0.3rem", minWidth: 0 }}>
-                    <strong style={{ fontSize: "0.88rem", color: "var(--slate)", minWidth: 0, overflowWrap: "anywhere" }}>{tool.h1}</strong>
-                    <span className="font-mono" style={{ fontSize: "0.6rem", fontWeight: 700, padding: "0.08rem 0.38rem", borderRadius: "999px", backgroundColor: "rgba(46, 68, 61, 0.12)", color: "var(--pine)", flexShrink: 0 }}>
-                      {tool.badge}
-                    </span>
-                  </div>
-                  <span style={{ fontSize: "0.74rem", color: "var(--slate-muted)", lineHeight: 1.4, minWidth: 0 }}>
-                    {tool.subtitle}
-                  </span>
-                </Link>
-              ))}
-            </div>
+            <div className="field-tools-grid">{tools.map(([name,desc,id],index) => <Link key={id} className="field-tool" href={`/?next=${encodeURIComponent(`/tools?tool=${id}`)}`}><span>FIELD TOOL / {String(index+1).padStart(2,"0")}</span><h2>{name}</h2><p>{desc}</p><b aria-hidden="true">↗</b></Link>)}</div>
+            <p className="field-tool-note">Sign in to use the tools. Access depends on your plan. Format checks do not verify ownership or identity.</p>
           </div>
         ) : (
           <PanAnalyzerView

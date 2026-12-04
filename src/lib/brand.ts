@@ -31,8 +31,8 @@ export const RESEARCH_CATEGORIES: ResearchCategory[] = [
     description: "example@",
     sampleQuery: "example@",
     mode: "raw",
-    image: "/assets/categories/ocean-tool-document-research-index-cards.webp",
-    alt: "Archival index cards",
+    image: "/assets/field-notes/vault.webp",
+    alt: "Open vault",
   },
   {
     id: "geospatial",
@@ -41,7 +41,7 @@ export const RESEARCH_CATEGORIES: ResearchCategory[] = [
     description: "Petrov 79002206090",
     sampleQuery: "Petrov 79002206090",
     mode: "smart",
-    image: "/assets/categories/ocean-tool-geospatial-research-estuary-survey.webp",
+    image: "/assets/field-notes/map.webp",
     alt: "Topographic survey",
   },
   {
@@ -51,8 +51,8 @@ export const RESEARCH_CATEGORIES: ResearchCategory[] = [
     description: "XTA21150053965897",
     sampleQuery: "XTA21150053965897",
     mode: "smart",
-    image: "/assets/categories/ocean-tool-image-verification-film-negatives.webp",
-    alt: "Film negatives",
+    image: "/assets/field-notes/wayfinding.webp",
+    alt: "Island signpost",
   },
   {
     id: "footprints",
@@ -61,7 +61,7 @@ export const RESEARCH_CATEGORIES: ResearchCategory[] = [
     description: "UTF-8 list (250 max)",
     sampleQuery: "example@gmail.com\n@gmail.com",
     mode: "raw",
-    image: "/assets/categories/ocean-tool-web-archives-digitized-record.webp",
-    alt: "Digitized archive",
+    image: "/assets/field-notes/survey-approved.webp",
+    alt: "Survey markers",
   },
 ];

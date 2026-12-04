@@ -94,39 +94,20 @@ export function FaqPageView() {
           )}
         </div>
 
-        {/* Direct Help CTA */}
-        <div
-          className="slate-scope"
-          style={{
-            backgroundColor: "var(--slate)",
-            color: "var(--ivory)",
-            padding: "1.5rem",
-            borderRadius: "0.95rem",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "1rem",
-          }}
-        >
-          <div style={{ display: "grid", gap: "0.3rem" }}>
-            <strong style={{ fontSize: "1.15rem", fontWeight: 500 }}>Still have a question or custom reseller inquiry?</strong>
-            <span style={{ fontSize: "0.84rem", color: "rgba(255,252,245,0.78)" }}>
-              Reach support directly via <code className="font-mono">{CONTACT.support}</code>, partnerships at <code className="font-mono">{CONTACT.partner}</code>, or Telegram{" "}
-              <a href={CONTACT.telegramUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--mist)", fontWeight: 600 }}>
-                {CONTACT.telegramLabel}
-              </a>.
-            </span>
+        {/* Direct help */}
+        <section className="faq-contact slate-scope" aria-labelledby="faq-contact-title">
+          <div className="faq-contact-intro">
+            <span className="faq-contact-kicker">FIELD NOTES / GET IN TOUCH</span>
+            <h2 id="faq-contact-title">Still have a question?</h2>
+            <p>For support or partnerships, drop us a line.</p>
+            <Link href="/pricing" className="faq-contact-plans">View plans &amp; passes <span aria-hidden="true">↗</span></Link>
           </div>
-          <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
-            <Link href="/pricing" className="slate-btn" style={{ textDecoration: "none", backgroundColor: "var(--mist)", color: "var(--slate)", fontWeight: 700 }}>
-              View Pricing &amp; Passes
-            </Link>
-            <a href={CONTACT.telegramUrl} target="_blank" rel="noopener noreferrer" className="slate-btn" style={{ textDecoration: "none" }}>
-              Chat on Telegram ↗
-            </a>
+          <div className="faq-contact-links" aria-label="Contact options">
+            <a href={`mailto:${CONTACT.support}`}><span>SUPPORT</span><strong>{CONTACT.support}</strong><i aria-hidden="true">↗</i></a>
+            <a href={`mailto:${CONTACT.partner}`}><span>PARTNERSHIPS</span><strong>{CONTACT.partner}</strong><i aria-hidden="true">↗</i></a>
+            <a href={CONTACT.telegramUrl} target="_blank" rel="noopener noreferrer"><span>TELEGRAM</span><strong>{CONTACT.telegramLabel}</strong><i aria-hidden="true">↗</i></a>
           </div>
-        </div>
+        </section>
       </div>
     </section>
   );

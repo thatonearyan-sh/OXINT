@@ -46,7 +46,7 @@ export default async function ToolLandingPage({ params }: { params: Promise<{ sl
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main className="paper-scope" style={{ flex: 1 }}>
+      <main className="paper-scope field-interior" style={{ flex: 1 }}>
         {/* Indexable SEO Tool Intro Header */}
         <section style={{ padding: "2rem max(1rem, 3%) 0.5rem" }}>
           <div className="ivory-card" style={{ maxInlineSize: "1260px", marginInline: "auto", padding: "1.5rem 1.7rem", display: "grid", gap: "0.75rem" }}>

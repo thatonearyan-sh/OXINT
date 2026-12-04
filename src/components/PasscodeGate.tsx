@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
@@ -10,6 +12,7 @@ import { API_UNLIMITED_PLANS, PACKAGE_PLANS, TIME_PASS_PLANS, type OfferId } fro
 import { HumanCheck, type HumanProof } from "./HumanCheck";
 import { BrandMark, CloseIcon, CopyIcon, EyeMaskIcon } from "./Icons";
 import { LandingShowcase } from "./LandingShowcase";
+import { FieldNotesLanding } from "./FieldNotesLanding";
 
 export interface AuthSuccessPayload {
   role: SessionRole;
@@ -99,6 +102,9 @@ export function PasscodeGate({
         setEntryMode("new");
         setNewPlanMode("free");
       }
+      if (params.get("signup") === "1" || params.has("next")) {
+        window.setTimeout(() => document.getElementById("gate-access-card")?.scrollIntoView({ block: "start" }), 150);
+      }
       if (params.has("orderId") && params.has("claimToken")) {
         window.location.replace(`/checkout${window.location.search}`);
       }
@@ -178,12 +184,12 @@ export function PasscodeGate({
           maxSessions: data.maxSessions ?? 2,
           oldestJoinedAt: data.oldestJoinedAt,
         });
-        setError(data.error || "2 users are already logged in on this password.");
+        setError(userFacingError(data.error, "Your account has reached its device limit.", res.status));
         return;
       }
 
       if (!res.ok || !data.ok) {
-        failWith(data.error || "Invalid passcode.");
+        failWith(userFacingError(data.error, res.status >= 500 ? "Could not sign in. Please try again." : "Invalid passcode.", res.status));
         return;
       }
 
@@ -265,7 +271,7 @@ export function PasscodeGate({
       }
 
       if (!res.ok || !data.ok || !data.passcode || !data.clientId) {
-        setRegError(data.error || "Could not create free account.");
+        setRegError(userFacingError(data.error, "Could not create free account.", res.status));
         setCaptchaReset((n) => n + 1);
         return;
       }
@@ -317,84 +323,10 @@ export function PasscodeGate({
 
   return (
     <div style={{ display: "grid" }}>
-      <section className="landing-hero-band slate-scope">
-        <div className="landing-hero-grid">
-          <div style={{ display: "grid", gap: "1.1rem" }}>
-            <span
-              className="font-mono"
-              style={{
-                justifySelf: "start",
-                fontSize: "0.72rem",
-                fontWeight: 700,
-                padding: "0.24rem 0.65rem",
-                borderRadius: "999px",
-                backgroundColor: "rgba(169, 201, 213, 0.14)",
-                border: "1px solid rgba(169, 201, 213, 0.3)",
-                color: "var(--mist)",
-                letterSpacing: "0.04em",
-              }}
-            >
-              BREACH CORRELATION · INDIAN &amp; NETWORK TOOLS · REST API V1
-            </span>
-
-            <h1
-              style={{
-                margin: 0,
-                fontSize: "clamp(1.95rem, 4.4vw, 3.1rem)",
-                fontWeight: 500,
-                lineHeight: 1.09,
-                letterSpacing: "-0.02em",
-                color: "var(--ivory)",
-              }}
-            >
-              Search leaked indexes, decode records &amp; automate lookups — from one console.
-            </h1>
-
-            <p
-              style={{
-                margin: 0,
-                fontSize: "clamp(0.92rem, 1.5vw, 1.04rem)",
-                color: "rgba(255, 252, 245, 0.8)",
-                lineHeight: 1.6,
-                maxInlineSize: "56ch",
-              }}
-            >
-              Start free with <strong>{freeDailyLimit} searches/day</strong>, scale to metered retail credits ($10 = ~750 searches) or predictable Daily Fair-Use Passes ($14 Weekly – $69 Lifetime), and integrate <strong>oxint.vercel.app/api/v1</strong> with scoped keys.
-            </p>
-
-            <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
-              <button type="button" className="pine-submit-btn" onClick={jumpToSignup}>
-                Claim Free Account ({freeDailyLimit}/day)
-              </button>
-              <a
-                href="#landing-demo"
-                className="slate-btn"
-                style={{ textDecoration: "none", borderColor: "var(--mist)", color: "var(--mist)" }}
-              >
-                Interactive Live Preview ↓
-              </a>
-              <Link href="/pricing" className="slate-btn" style={{ textDecoration: "none" }}>
-                Plans &amp; API Pricing
-              </Link>
-            </div>
-
-            <div className="landing-proof-strip">
-              {[
-                { val: `${freeDailyLimit} / day`, label: "Free Explorer tier" },
-                { val: "6 Tools", label: "PAN · IFSC · PIN · IP · DNS" },
-                { val: "3 / sec", label: "REST API v1 burst limit" },
-                { val: "Instant", label: "OxaPay Crypto + INR Vouchers" },
-              ].map((s) => (
-                <div key={s.label} className="landing-proof-tile">
-                  <strong className="font-mono" style={{ fontSize: "0.94rem", color: "var(--mist)" }}>
-                    {s.val}
-                  </strong>
-                  <span style={{ fontSize: "0.72rem", color: "rgba(255, 252, 245, 0.72)" }}>{s.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
+      <FieldNotesLanding onSignIn={jumpToSignIn} onSignUp={jumpToSignup} freeDailyLimit={freeDailyLimit} />
+      <section className="field-access-band paper-scope" aria-label="Account access">
+        <div className="field-access-grid">
+          <div className="field-access-copy"><p className="field-eyebrow">Account access</p><h2>Your<br />workspace.</h2><p>Sign in with your passcode, or create a free account.</p><Link href="/pricing" className="paper-btn" style={{textDecoration:"none",display:"inline-flex",alignItems:"center"}}>Compare plans →</Link></div>
           <div
             id="gate-access-card"
             style={{
@@ -708,10 +640,10 @@ export function PasscodeGate({
                             });
                             const d = (await r.json()) as { ok?: boolean; error?: string; message?: string };
                             if (!r.ok || !d.ok) {
-                              setRecoverError(d.error || "Recovery unavailable.");
+                              setRecoverError(userFacingError(d.error, "Recovery is temporarily unavailable. Please try again.", r.status));
                               setRecoverReset((n) => n + 1);
                             } else {
-                              setRecoverResult(d.message || "Fresh credentials sent if account exists.");
+                              setRecoverResult(d.message || "If an account matches, recovery details have been sent.");
                             }
                           } catch {
                             setRecoverError("Network error requesting recovery.");
@@ -938,11 +870,13 @@ export function PasscodeGate({
         </div>
       </section>
 
-      <LandingShowcase
-        freeDailyLimit={freeDailyLimit}
-        onStartFreeSignup={jumpToSignup}
-        onFocusSignIn={jumpToSignIn}
-      />
+      <details className="field-extra-demo"><summary>Explore the interactive demo</summary>
+        <LandingShowcase
+          freeDailyLimit={freeDailyLimit}
+          onStartFreeSignup={jumpToSignup}
+          onFocusSignIn={jumpToSignIn}
+        />
+      </details>
     </div>
   );
 }

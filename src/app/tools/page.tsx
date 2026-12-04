@@ -26,7 +26,7 @@ export default async function ToolsPage({
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main className="paper-scope" style={{ flex: 1 }}>
+      <main className="paper-scope field-interior" style={{ flex: 1 }}>
         <ToolsHubView
           authenticated={boot.session.authenticated}
           authRequired={boot.authRequired}

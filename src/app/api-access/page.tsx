@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
   title: "Developer API Key Studio — Metered ($1) & Unlimited ($40–$199) Keys",
   description:
-    "Create scoped ox_live_ API keys with checkboxes for Search, PAN, IFSC, IP, DNS, and Address generation. Start with $1 metered creation or Unlimited 1M–1Y plans.",
+    "Create API keys for search and tools. Choose a metered key or an unlimited plan and select the services you need.",
   path: "/api-access",
 });
 
@@ -19,7 +19,7 @@ export default async function ApiAccessPage() {
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main style={{ flex: 1 }}>
+      <main className="field-interior" style={{ flex: 1 }}>
         <ApiPortalView
           authenticated={boot.session.authenticated}
           role={boot.session.role}

@@ -25,7 +25,7 @@ function KeyUsage({ id }: { id: string }) {
     } catch { setError("Could not load key usage."); } finally { setLoading(false); }
   }
   return <details className="dev-detail" onToggle={e => { if (e.currentTarget.open && !data && !loading) void load(); }}>
-    <summary>Usage, cost and webhook delivery</summary><p>Recorded attempts in the last 30 days. Earlier activity may lack detailed telemetry.</p>
+    <summary>Usage, cost and webhook delivery</summary><p>Recorded attempts in the last 30 days. Some details may be unavailable for older activity.</p>
     {loading && <p role="status">Loading usage…</p>}{error && <p role="alert">{error}</p>}
     {data && <><section aria-label="Webhook delivery status"><strong>Latest webhook</strong>
       {data.latestDelivery ? <p>{data.latestDelivery.state} · {data.latestDelivery.attempts} attempts · <code>{data.latestDelivery.eventId}</code>

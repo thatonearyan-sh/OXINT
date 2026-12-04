@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { BRAND } from "@/lib/brand";
 import { buildSoftwareJsonLd, getSiteUrl } from "@/lib/seo";
 import "./globals.css";
+import "./field-notes.css";
 
 const siteUrl = getSiteUrl();
 const googleVerification = (process.env.GOOGLE_SITE_VERIFICATION || "").trim();

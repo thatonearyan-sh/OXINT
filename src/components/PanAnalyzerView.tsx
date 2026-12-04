@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ADDRESS_COUNTRIES, generateSyntheticAddresses, type GeneratedAddress } from "@/lib/address-gen";
 import { analyzeGstin, analyzeUpi, analyzeVehicleRc } from "@/lib/india-tools";
@@ -292,13 +294,13 @@ export function PanAnalyzerView({
         data = {};
       }
       if (!res.ok || !data.ok || !data.result) {
-        setEnrichError(data.error || `Lookup failed (${res.status}).`);
+        setEnrichError(userFacingError(data.error, "Could not complete the lookup. Please try again.", res.status));
         return;
       }
       setEnrichCacheHit(Boolean(data.cached));
       setEnrichResult(data.result);
     } catch {
-      setEnrichError("Network error while fetching registry.");
+      setEnrichError("Could not complete the lookup. Check your connection and try again.");
     } finally {
       setEnrichLoading(false);
     }
@@ -338,7 +340,7 @@ export function PanAnalyzerView({
             Tools
           </h2>
           <span className="font-mono" style={{ fontSize: "0.76rem", color: "var(--pine)", fontWeight: 600 }}>
-            {currentTabMeta.offline ? "Offline ($0)" : "Cached Registry ($0 quota)"}
+            {currentTabMeta.offline ? "Offline ($0)" : "Lookup"}
           </span>
         </div>
 
@@ -373,12 +375,12 @@ export function PanAnalyzerView({
         {visibleToolTabs.map((t) => {
           const selected = activeTool === t.id;
           const metaMap: Record<ToolboxTab, { subtitle: string; icon: React.ReactNode }> = {
-            pan: { subtitle: "Holder class & tax", icon: <DocumentIcon width={16} height={16} /> },
-            ifsc: { subtitle: "RBI branch & MICR", icon: <GlobeIcon width={16} height={16} /> },
-            pincode: { subtitle: "Postal zone & circle", icon: <LocationIcon width={16} height={16} /> },
-            ip: { subtitle: "City, ISP & ASN", icon: <PivotIcon width={16} height={16} /> },
-            domain: { subtitle: "MX/NS/TXT & RDAP", icon: <GlobeIcon width={16} height={16} /> },
-            address: { subtitle: "IN/US/UK/DE persona", icon: <LayersIcon width={16} height={16} /> },
+            pan: { subtitle: "Read the format and holder class; check single or batch entries.", icon: <DocumentIcon width={16} height={16} /> },
+            ifsc: { subtitle: "Look up a bank branch, address and MICR from an IFSC.", icon: <GlobeIcon width={16} height={16} /> },
+            pincode: { subtitle: "Find post offices, district and postal circle for an Indian PIN.", icon: <LocationIcon width={16} height={16} /> },
+            ip: { subtitle: "Explore approximate location, network, ISP and ASN for an IP.", icon: <PivotIcon width={16} height={16} /> },
+            domain: { subtitle: "Inspect DNS records and available domain registration details.", icon: <GlobeIcon width={16} height={16} /> },
+            address: { subtitle: "Generate synthetic addresses for development and testing.", icon: <LayersIcon width={16} height={16} /> },
             gstin: { subtitle: "State & PAN check", icon: <DocumentIcon width={16} height={16} /> },
             upi: { subtitle: "PSP & handle lookup", icon: <GlobeIcon width={16} height={16} /> },
             rc: { subtitle: "RTO & BH registration", icon: <LayersIcon width={16} height={16} /> },
@@ -421,7 +423,7 @@ export function PanAnalyzerView({
         })}
       </div>
 
-      <div id="tool-workbench" ref={workbenchRef} style={{ display: "grid", gap: "1.25rem" }}>
+      <div id="tool-workbench" ref={workbenchRef} style={{ display: "grid", gap: "1.25rem" }}><div className="tool-workbench-heading"><span>YOUR WORKBENCH / {currentTabMeta.offline ? "OFFLINE" : "REGISTRY LOOKUP"}</span><h3>{currentTabMeta.label}</h3><p>Choose a sample or enter your own details below.</p></div>
       {/* Shared Single-Tool Input Card (except PAN batch & Address Gen) */}
       {activeTool !== "address" && !(activeTool === "pan" && batchMode) && (
         <div className="ivory-card" style={{ padding: "1.25rem 1.4rem" }}>
@@ -874,7 +876,7 @@ export function PanAnalyzerView({
                     {liveValue}
                   </h3>
                   <span style={{ fontSize: "0.72rem", fontWeight: 700, padding: "0.15rem 0.55rem", borderRadius: "999px", backgroundColor: "var(--paper)", border: "1px solid var(--border-paper)", color: "var(--pine)" }}>
-                    {enrichCacheHit ? "Cached ($0)" : "Live Registry"}
+                    {enrichCacheHit ? "Previous result · $0" : "Lookup result"}
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: "0.45rem" }}>

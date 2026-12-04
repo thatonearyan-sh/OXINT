@@ -100,13 +100,13 @@ export const MAIN_FAQS: FaqItem[] = [
     category: "Crypto Payments & Recovery",
     question: "What if I close the checkout tab after paying?",
     answer:
-      "As soon as OxaPay confirms the transaction, your account activates automatically and a backup receipt with your Client ID and Passcode (or Unlimited API key) is sent to your checkout email. If you still can't find it, send your Order ID to support@oxint.in or t.me/thatonearyan.",
+      "After OxaPay confirms your payment, your purchase activates automatically. When email delivery is available, a receipt with your access details is sent to your checkout email. If you need help recovering your order, send your Order ID to support@oxint.in or t.me/thatonearyan.",
   },
   {
     category: "Developer API",
     question: "How do Metered ($1) and Unlimited ($40–$199) API keys work?",
     answer:
-      "You can generate scoped ox_live_... API keys with checkboxes picking exact permitted endpoints. Metered keys cost $1 from your wallet (waived on Yearly/Lifetime free slots) and charge per API call from your account balance ($10 = 750 searches, $0.005/enrich, $0.002/tool). Unlimited API keys ($40/1M, $75/3M, $129/6M, $199/1Y) deduct zero per-call balance during their active duration.",
+      "You can create API keys and choose which services each key can use. Metered keys cost $1 from your wallet (waived on Yearly/Lifetime free slots) and charge per API call from your account balance ($10 = 750 searches, $0.005/enrich, $0.002/tool). Unlimited API keys ($40/1M, $75/3M, $129/6M, $199/1Y) deduct zero per-call balance during their active duration.",
   },
   {
     category: "Developer API",
@@ -180,7 +180,7 @@ export const SEO_TOOL_PAGES: SeoToolLandingSpec[] = [
       "Instant Indian Bank IFSC code lookup from RBI directory data. Check branch address, MICR code, district, contact, and RTGS/NEFT/UPI support.",
     keywords: ["IFSC code lookup", "RBI branch finder", "MICR code checker", "bank IFSC lookup API"],
     highlights: [
-      "Cached lookups backed by RBI bank branch records",
+      "Look up available bank and branch details",
       "Shows NEFT, RTGS, IMPS, UPI flags and MICR code cleanly",
       "Available via API at POST https://oxint.vercel.app/api/v1/enrich",
     ],

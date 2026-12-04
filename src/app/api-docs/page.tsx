@@ -28,7 +28,7 @@ export default async function ApiDocsPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main style={{ flex: 1 }}>
+      <main className="field-interior" style={{ flex: 1 }}>
         <ApiDocsView />
 
         <section className="paper-scope" style={{ padding: "0 max(1rem, 3%) 3.5rem" }}>

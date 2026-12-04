@@ -1,3 +1,4 @@
+import { fieldDisplayFont, fieldDisplayLicense } from "./field-display-font.ts";
 import { endpoints } from "./api-catalog.ts";
 import { deploymentApi, dedicatedApi } from "./api-locations.ts";
 import { ALL_OFFER_IDS, OFFER_CATALOG, type OfferId } from "./offers.ts";
@@ -93,56 +94,35 @@ export function buildBuyerApiKitHtml(options: BuyerKitOptions = {}): string {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(titleText)}</title>
 <style>
-  :root {
-    --paper: #FAF6EE; --ivory: #FFFCF5; --slate: #233440; --pine: #2E443D;
-    --mist: #A9C9D5; --ink: #1C2730; --muted: #5C6B77; --border: #E2DACB;
-    --warn: #8B4A1B; --warn-bg: #FDF3E7; --danger: #8C3027; --danger-bg: #FDECEB;
-    --ok: #21513F; --ok-bg: #EAF5F0;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .hero { background: var(--slate); color: var(--ivory); padding: 28px 20px; border-bottom: 1px solid rgba(255,255,255,0.12); }
-  .wrap { max-width: 1020px; margin: 0 auto; padding: 0 16px; }
-  .hero h1 { margin: 0 0 6px; font-size: 26px; font-weight: 600; }
-  .hero p { margin: 0; color: rgba(255,252,245,0.8); font-size: 14px; }
-  main { padding: 22px 0 48px; display: grid; gap: 18px; }
-  .card { background: var(--ivory); border: 1px solid var(--border); border-radius: 12px; padding: 18px; display: grid; gap: 14px; }
-  .card h2 { margin: 0; font-size: 18px; font-weight: 600; color: var(--slate); }
-  .row { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-  label { display: grid; gap: 5px; font-size: 12px; font-weight: 700; color: var(--slate); }
-  input, select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); }
-  .btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  button { cursor: pointer; border-radius: 8px; padding: 9px 14px; font: 600 13px/1.2 inherit; border: 1px solid var(--border); background: var(--paper); color: var(--ink); }
-  button.primary { background: var(--pine); border-color: var(--pine); color: #fff; }
-  button:disabled { opacity: 0.6; cursor: wait; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 10px; font: 700 11px/1.3 ui-monospace, monospace; text-transform: uppercase; }
-  .pill.active { background: var(--ok-bg); color: var(--ok); }
-  .pill.warn { background: var(--warn-bg); color: var(--warn); }
-  .pill.danger { background: var(--danger-bg); color: var(--danger); }
-  .pill.muted { background: #EEEAE2; color: var(--slate); }
-  .stats { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-  .stat { background: var(--paper); border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; }
-  .stat dt { font-size: 11px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
-  .stat dd { margin: 4px 0 0; font: 700 15px/1.3 ui-monospace, monospace; word-break: break-word; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chip { background: var(--paper); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; font: 600 11px/1.4 ui-monospace, monospace; }
-  pre { margin: 0; background: #18232C; color: #F5F2EA; padding: 13px; border-radius: 8px; overflow: auto; font: 12px/1.5 ui-monospace, Menlo, monospace; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); }
-  th { font-size: 11px; text-transform: uppercase; color: var(--muted); }
-  .note { font-size: 12px; color: var(--muted); margin: 0; }
-  .alert { padding: 11px 13px; border-radius: 9px; font-size: 13px; font-weight: 600; border: 1px solid var(--border); }
-  .hidden { display: none; }
+/* ${fieldDisplayLicense} */
+@font-face{font-family:FieldDisplay;src:url(data:font/ttf;base64,${fieldDisplayFont}) format('truetype');font-weight:900;font-style:normal;font-display:swap}
+:root{--paper:#e8e2d2;--ivory:#f7f1e4;--slate:#203832;--pine:#304c3e;--mist:#e7c2aa;--ink:#182c2b;--muted:#4e6255;--border:#b9b6a3;--red:#a43c30;--warn:#794113;--warn-bg:#f8ead3;--danger:#8c3027;--danger-bg:#f8e6de;--ok:#21513f;--ok-bg:#e0eadb}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 Arial,system-ui,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit} :focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.wrap{width:min(90%,1120px);margin:0 auto}.hero{background:var(--slate);color:#f8f1e2;position:relative;overflow:hidden;border-bottom:6px solid var(--red)}
+.hero:after{content:"";position:absolute;right:-55px;bottom:-180px;width:420px;height:420px;border:1px solid #e7c2aa55;border-radius:50%;box-shadow:0 0 0 45px #203832,0 0 0 46px #e7c2aa38,0 0 0 90px #203832,0 0 0 91px #e7c2aa25;pointer-events:none}
+.hero .wrap{position:relative;z-index:1;padding:0 0 clamp(34px,6vw,72px)}.masthead{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #f8f1e245;min-height:75px}.wordmark{font:italic 900 29px/1 Georgia,serif;letter-spacing:-.09em}.issue,.eyebrow{font:700 10px/1.4 Arial,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:#e7c2aa}.hero-copy{max-width:760px;padding-top:clamp(38px,6vw,78px)}.hero h1{font:900 clamp(54px,8.5vw,116px)/.84 FieldDisplay,Impact,sans-serif;letter-spacing:.005em;text-transform:uppercase;margin:12px 0 20px;overflow-wrap:anywhere}.hero p{margin:0;max-width:54ch;color:#eadfcd;font-size:15px;line-height:1.6}.hero .guide-name{margin:0 0 12px;color:#e7c2aa;font-weight:700}.jump-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:28px}.jump-links a{padding:10px 13px;border:1px solid #e7c2aa88;color:#f8f1e2;text-decoration:none;font:700 12px/1.3 Arial,sans-serif}.jump-links a:hover{background:#f8f1e2;color:var(--slate)}
+main.wrap{padding:clamp(24px,4vw,44px) 0 70px;display:grid;gap:18px}.card{background:var(--ivory);border:1px solid var(--border);padding:clamp(20px,3vw,38px);display:grid;gap:18px;min-width:0;position:relative}.card:before{content:"";position:absolute;left:0;top:0;height:4px;width:100%;background:var(--red)}.section-heading{display:flex;align-items:start;justify-content:space-between;gap:20px;border-bottom:1px solid var(--border);padding-bottom:17px}.section-heading>div{min-width:0}.section-kicker{display:block;color:var(--red);font:700 10px/1.4 Arial,sans-serif;letter-spacing:.15em;text-transform:uppercase;margin-bottom:7px}.section-heading h2{margin:0;color:var(--slate);font:900 clamp(32px,4vw,47px)/.92 FieldDisplay,Impact,sans-serif;text-transform:uppercase;letter-spacing:.005em}.section-index{font:italic 700 38px/1 Georgia,serif;color:#9ba596;flex:none}.section-intro{margin:-5px 0 0;color:var(--muted);font-size:14px;max-width:70ch}
+.row{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}label,.field-label{display:grid;gap:7px;font-size:12px;font-weight:700;color:var(--slate)}input,select,textarea{width:100%;min-width:0;padding:12px;border:1px solid #9eaa98;border-radius:2px;background:#fffaf0;color:var(--ink);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}input,select{min-height:46px}textarea{resize:vertical}input:focus,select:focus,textarea:focus{border-color:var(--red)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}button{min-height:44px;border-radius:2px;padding:10px 15px;font:700 12px/1.3 Arial,sans-serif;border:1px solid #a3aa99;background:#f5eedf;color:var(--slate);transition:background .2s,color .2s,border-color .2s}button:hover:not(:disabled){background:var(--slate);border-color:var(--slate);color:#fff8eb}button.primary{background:var(--red);border-color:var(--red);color:#fff8eb}button.primary:hover:not(:disabled){background:var(--slate);border-color:var(--slate)}button:disabled{opacity:.6;cursor:wait}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;font:700 11px/1.3 Arial,sans-serif;text-transform:uppercase}.pill.active{background:var(--ok-bg);color:var(--ok)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.danger{background:var(--danger-bg);color:var(--danger)}.pill.muted{background:#e4e2d6;color:var(--slate)}.stats{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));margin:0}.stat{background:var(--paper);border:1px solid var(--border);padding:12px}.stat dt{font-size:10px;color:var(--muted);text-transform:uppercase;font-weight:700;letter-spacing:.08em}.stat dd{margin:5px 0 0;font:700 14px/1.3 ui-monospace,monospace;overflow-wrap:anywhere}.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{background:var(--paper);border:1px solid var(--border);padding:4px 8px;font:600 11px/1.4 ui-monospace,monospace}
+pre{margin:0;background:#1c302b;color:#f5eee1;padding:18px;overflow:auto;max-width:100%;font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:2}code{overflow-wrap:anywhere}table{width:100%;min-width:550px;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border)}th{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.note{font-size:12px;color:var(--muted);margin:0}.alert{padding:12px 14px;font-size:13px;font-weight:600;border:1px solid var(--border)}.hidden{display:none!important}.endpoint-entry{padding:15px 0;border-bottom:1px solid var(--border)}.endpoint-entry strong{font:700 13px/1.4 ui-monospace,monospace;overflow-wrap:anywhere}.endpoint-entry .note{margin-top:6px;line-height:1.6}.guide-footer{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 0;border-top:1px solid #20383266;font:700 10px/1.4 Arial,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+@media(max-width:600px){.wrap{width:calc(100% - 36px)}.hero:after{width:260px;height:260px;bottom:-160px;right:-130px}.hero h1{font-size:clamp(48px,14vw,72px)}.masthead{min-height:66px}.issue{font-size:9px;text-align:right}.card{padding:21px}.section-index{font-size:30px}.section-heading h2{font-size:35px}.jump-links a{flex:1 1 auto;text-align:center}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}button{transition:none}}
 </style>
 </head>
 <body>
 <header class="hero"><div class="wrap">
-  <h1>${escapeHtml(titleText)}</h1>
-  <p>Self-contained buyer console &amp; API documentation. Runs directly in your browser against your personal OXINT API key.</p>
+  <div class="masthead"><span class="wordmark">OXINT</span><span class="issue">FIELD NOTES / DEVELOPER EDITION</span></div>
+  <div class="hero-copy"><span class="eyebrow">THE OXINT API / YOUR FIELD GUIDE</span>
+  <h1>Build with<br />OXINT.</h1>
+  ${options.keyName ? `<p class="guide-name">API guide · ${escapeHtml(options.keyName)}</p>` : ""}
+  <p>A practical guide to your OXINT API. Check your key, try a request and keep the reference close at hand.</p>
+  <nav class="jump-links" aria-label="Guide sections"><a href="#key-status">Key status ↘</a><a href="#tester">Try a request ↘</a><a href="#reference">Code &amp; reference ↘</a></nav></div>
 </div></header>
 <main class="wrap">
-  <section class="card">
-    <h2>1. My Key Status, Balance &amp; Quota</h2>
+  <section class="card" id="key-status">
+    <div class="section-heading"><div><span class="section-kicker">YOUR ACCESS / 01</span><h2>Key status &amp; balance</h2></div><span class="section-index" aria-hidden="true">01</span></div>
+    <p class="section-intro">Check your key, balance and recent activity. Your key stays in this page’s memory.</p>
     <div class="row">
       <label>API Server
         <select id="server"></select>
@@ -155,7 +135,7 @@ export function buildBuyerApiKitHtml(options: BuyerKitOptions = {}): string {
       <button id="checkBtn" class="primary" type="button">Check Key Balance, Status &amp; History</button>
       <button id="clearBtn" type="button">Clear Key</button>
     </div>
-    <div id="statusAlert" class="alert hidden"></div>
+    <div id="statusAlert" class="alert hidden" role="status" aria-live="polite"></div>
     <div id="statusSummary" class="hidden" style="display:grid;gap:14px;">
       <div class="btns" id="statusHeader"></div>
       <dl class="stats" id="kpiGrid"></dl>
@@ -163,29 +143,31 @@ export function buildBuyerApiKitHtml(options: BuyerKitOptions = {}): string {
       <div><strong style="font-size:12px;">Rate Guard Windows (Remaining / Limit)</strong><div class="chips" id="rateChips" style="margin-top:6px;"></div></div>
       <div>
         <strong style="font-size:12px;">Recent 30-Day Requests</strong>
-        <div style="overflow:auto;margin-top:6px;"><table id="usageTable"><thead><tr><th>Action</th><th>Status</th><th>Cost</th><th>Duration</th><th>Time</th></tr></thead><tbody></tbody></table></div>
+        <div style="overflow:auto;margin-top:6px;" tabindex="0" role="region" aria-label="Recent API requests"><table id="usageTable"><thead><tr><th>Action</th><th>Status</th><th>Cost</th><th>Duration</th><th>Time</th></tr></thead><tbody></tbody></table></div>
       </div>
     </div>
   </section>
 
-  <section class="card">
-    <h2>2. Interactive Endpoint Tester</h2>
+  <section class="card" id="tester">
+    <div class="section-heading"><div><span class="section-kicker">THE WORKBENCH / 02</span><h2>Try a request</h2></div><span class="section-index" aria-hidden="true">02</span></div>
+    <p class="section-intro">Choose an endpoint and edit the request before sending. Billable requests are charged at your key’s rate.</p>
     <div class="row">
       <label>Endpoint<select id="epSelect"></select></label>
-      <label>Mode / Preset Action<span class="note" style="font-weight:400;">Edit JSON below before sending</span></label>
+      <div class="field-label">Request details<span class="note" style="font-weight:400;">Edit JSON below before sending</span></div>
     </div>
     <label id="bodyWrap">Request JSON<textarea id="epBody" rows="5" spellcheck="false"></textarea></label>
     <div class="btns">
       <button id="sendBtn" class="primary" type="button">Send Live Request</button>
-      <span id="testerMeta" class="note"></span>
+      <span id="testerMeta" class="note" role="status" aria-live="polite"></span>
     </div>
-    <pre id="testerOut" class="hidden"></pre>
+    <pre id="testerOut" class="hidden" tabindex="0" role="region" aria-label="API response"></pre>
   </section>
 
-  <section class="card">
-    <h2>3. Code Examples &amp; Endpoints</h2>
+  <section class="card" id="reference">
+    <div class="section-heading"><div><span class="section-kicker">BUILD WITH OXINT / 03</span><h2>Code &amp; reference</h2></div><span class="section-index" aria-hidden="true">03</span></div>
+    <p class="section-intro">Copy a starting point, then explore the endpoints available with this guide.</p>
     <div class="btns" id="langTabs"></div>
-    <pre id="codeBlock"></pre>
+    <pre id="codeBlock" tabindex="0" role="region" aria-label="Code example"></pre>
     <div class="btns">
       <button id="copyCodeBtn" type="button">Copy Snippet</button>
       <span id="copyNote" class="note"></span>
@@ -194,6 +176,7 @@ export function buildBuyerApiKitHtml(options: BuyerKitOptions = {}): string {
     <p class="note">Pass your key via header <code>Authorization: Bearer YOUR_KEY</code> or <code>x-api-key: YOUR_KEY</code>. Include <code>Idempotency-Key</code> (random UUID per logical operation) on billable POSTs so retries never double-charge.</p>
   </section>
 </main>
+<footer class="wrap guide-footer"><span>OXINT / FIELD NOTES</span><span>Developer API · Keep exploring ↗</span></footer>
 <script>
 const CFG = ${safeJsonScript(configData)};
 const $ = (id) => document.getElementById(id);
@@ -253,7 +236,7 @@ $("copyCodeBtn").onclick = async () => {
 
 CFG.endpoints.forEach((ep) => {
   const box = document.createElement("div");
-  box.style.cssText = "padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--paper);";
+  box.className = "endpoint-entry";
   const strong = document.createElement("strong");
   strong.textContent = ep.method + " /v1/" + ep.path + " — " + ep.summary;
   const p = document.createElement("p");

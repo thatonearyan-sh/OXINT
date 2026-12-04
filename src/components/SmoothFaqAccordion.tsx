@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronDownIcon } from "./Icons";
+
 
 export interface FaqAccordionItem {
   question: string;
@@ -90,15 +90,7 @@ export function SmoothFaqAccordion({
                 </span>
               </span>
               <span className="faq-summary-right">
-                <ChevronDownIcon
-                  width={16}
-                  height={16}
-                  className="faq-chevron"
-                  style={{
-                    transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
-                    transition: "transform 0.26s cubic-bezier(0.22, 1, 0.36, 1)",
-                  }}
-                />
+                <span className="faq-plus" aria-hidden="true" />
               </span>
             </button>
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { creditsToApproxSearches, OFFER_CATALOG, type OfferId } from "@/lib/offers";
@@ -59,7 +61,7 @@ export function AccountPortalView({ authenticated }: { authenticated: boolean })
       const res = await fetch("/api/account", { cache: "no-store" });
       const json = (await res.json()) as { ok?: boolean; error?: string } & Partial<AccountPayload>;
       if (!res.ok || !json.ok || !json.account) {
-        setErrorMsg(json.error || "Unable to load account details.");
+        setErrorMsg(userFacingError(json.error, "Unable to load account details.", res.status));
         return;
       }
       setData({

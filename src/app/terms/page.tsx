@@ -19,7 +19,7 @@ export default async function TermsPage() {
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main className="paper-scope" style={{ flex: 1, padding: "2.25rem max(1rem, 3%) 4rem" }}>
+      <main className="paper-scope field-interior" style={{ flex: 1, padding: "2.25rem max(1rem, 3%) 4rem" }}>
         <article className="ivory-card" style={{ maxInlineSize: "840px", marginInline: "auto", padding: "1.75rem", display: "grid", gap: "1rem" }}>
           <h1 style={{ margin: 0, fontSize: "1.85rem", fontWeight: 500 }}>Terms of Service</h1>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
@@ -29,7 +29,7 @@ export default async function TermsPage() {
             Account passcodes and <code className="font-mono">ox_live_</code> API keys are bound to plan device limits and distributed rate limits (3 req/s, 120 req/min, 600 req/hr, 4,500 req/24h on API tiers). Sharing credentials beyond plan limits triggers automated session rotation.
           </p>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
-            <strong>Payments &amp; Delivery:</strong> Cryptocurrency orders settle via OxaPay with a 5% automatic underpayment tolerance and provision account credits, passes, or keys immediately upon on-chain confirmation. Due to immediate digital credential and credit provisioning, completed on-chain checkouts are final; duplicate-payment or billing technical errors are handled via{" "}
+            <strong>Payments &amp; Delivery:</strong> OxaPay accepts cryptocurrency payments that are up to 5% short. Once the payment is confirmed on-chain, account credits, passes, or keys are added immediately. Because digital access and credits are delivered immediately, completed on-chain checkouts are final; duplicate payments or billing errors are handled via{" "}
             <a href={`mailto:${CONTACT.support}`} style={{ color: "var(--pine)", fontWeight: 600 }}>{CONTACT.support}</a> or{" "}
             <a href={CONTACT.telegramUrl} target="_blank" rel="noopener noreferrer" style={{ color: "var(--pine)", fontWeight: 600 }}>{CONTACT.telegramLabel}</a>.
           </p>

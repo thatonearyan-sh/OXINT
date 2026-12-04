@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useFieldHeader } from "./useFieldHeader";
+import { BrandLockup } from "./BrandLockup";
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
 import type { OfferId } from "@/lib/offers";
@@ -8,7 +10,6 @@ import type { KeyMode } from "@/lib/types";
 import {
   ArchiveIcon,
   BookmarkIcon,
-  BrandMark,
   DocumentIcon,
   EyeMaskIcon,
   HistoryIcon,
@@ -75,7 +76,9 @@ export function Navbar({
   historyCount,
   savedCount,
 }: NavbarProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const header = useFieldHeader();
+  const mobileOpen = header.open;
+  const setMobileOpen = header.setOpen;
   const [navPending, setNavPending] = useState(false);
 
   const allowedSet = allowedOffers ? new Set(allowedOffers) : null;
@@ -136,7 +139,7 @@ export function Navbar({
   const hasWalletStats = creditsUsd !== null || (dailyFreeRemaining !== null && dailyFreeLimit !== null);
 
   return (
-    <header className="site-header slate-scope">
+    <header className={`site-header slate-scope${header.hidden ? " header-hidden" : ""}`} onPointerEnter={header.cancelClose} onPointerLeave={header.pointerLeave}>
       {navPending && <div className="route-progress-bar" aria-hidden="true" />}
       <div className="header-inner">
         <button
@@ -149,13 +152,12 @@ export function Navbar({
           }}
           aria-label={`${BRAND.name} reset home`}
         >
-          <BrandMark tone="slate" size={28} />
-          <span className="brand-title">{BRAND.name}</span>
+          <BrandLockup />
         </button>
 
         {authenticated ? (
           <nav className="nav-links" aria-label="Primary">
-            {navItems.map((item) => (
+            {navItems.filter(item => item.id === "lookup" || item.id === "pan").map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -191,6 +193,7 @@ export function Navbar({
               <span>Plans</span>
             </Link>
 
+            <Link href="/api-access" className="nav-tab-btn" onClick={() => setNavPending(true)}>API</Link>
             <NavMoreMenu
               items={exploreMoreLinks}
               ariaLabel="Platform pages"
@@ -330,11 +333,13 @@ export function Navbar({
           <button
             type="button"
             className="slate-btn mobile-menu-toggle"
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
-            onClick={() => setMobileOpen((prev) => !prev)}
+            onPointerEnter={header.pointerOpen}
+            onClick={header.toggle}
           >
-            <span>{mobileOpen ? "Close" : "Menu"}</span>
+            <span className="field-menu-lines" aria-hidden="true"><i /><i /></span>
           </button>
         </div>
       </div>

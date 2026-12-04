@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
   title: "Privacy Notice & Account Data Handling",
   description:
-    "How OXINT handles encrypted passcode digests, cross-device search history and saved bookmarks, rate-limit logs, and deletion requests.",
+    "Learn how OXINT handles account details, saved activity, security information and privacy requests.",
   path: "/privacy",
 });
 
@@ -19,17 +19,17 @@ export default async function PrivacyPage() {
   return (
     <div style={{ minBlockSize: "100dvh", display: "flex", flexDirection: "column" }}>
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main className="paper-scope" style={{ flex: 1, padding: "2.25rem max(1rem, 3%) 4rem" }}>
+      <main className="paper-scope field-interior" style={{ flex: 1, padding: "2.25rem max(1rem, 3%) 4rem" }}>
         <article className="ivory-card" style={{ maxInlineSize: "840px", marginInline: "auto", padding: "1.75rem", display: "grid", gap: "1rem" }}>
           <h1 style={{ margin: 0, fontSize: "1.85rem", fontWeight: 500 }}>Privacy Notice</h1>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
-            Registration collects your Full Name, Email address, generated Client ID, and cryptographic HMAC-SHA256 digests of passcodes and API secrets. Raw passcodes and API keys are never persisted in plaintext after issuance.
+            When you register, we collect your name and email and create a Client ID. We store protected representations of passcodes and API keys; the original values are not stored in plain text after they are issued.
           </p>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
-            <strong>Account Sync &amp; Abuse Protection:</strong> Signed-in searches, tool lookups, bookmarks, and balance/quota records sync to your account across allowed devices, alongside hashed network identifiers used strictly for rate limiting and automated abuse verification.
+            <strong>Account activity &amp; security:</strong> Your signed-in searches, tool lookups, saved records and account balances are available across your allowed devices. We also use hashed network identifiers to limit excessive requests and help prevent abuse.
           </p>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
-            <strong>Transactional Emails &amp; Privacy Requests:</strong> Payment receipts, passcode backups, and API alerts are sent solely to your registered address. For deletion requests or legal data inquiries email{" "}
+            <strong>Emails &amp; privacy requests:</strong> Payment receipts, passcode backups, and API alerts are sent solely to your registered address. For deletion requests or legal data inquiries email{" "}
             <a href={`mailto:${CONTACT.legal}`} style={{ color: "var(--pine)", fontWeight: 600 }}>{CONTACT.legal}</a> or{" "}
             <a href={`mailto:${CONTACT.support}`} style={{ color: "var(--pine)", fontWeight: 600 }}>{CONTACT.support}</a>.
           </p>

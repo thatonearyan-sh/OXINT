@@ -43,36 +43,14 @@ export function StatusPageView({ initialHealth }: { initialHealth: HealthState |
     if (!health) void refresh();
   }, [health, refresh]);
 
+  // This check does not test searches, payments or email delivery end to end.
   const rows = health
     ? [
-        { name: "Search & Intelligence Engine", ok: health.ok, detail: "Core query & verification tools online" },
-        {
-          name: "Account & Cloud Sync",
-          ok: health.dbHealthy,
-          detail: health.dbPingMs !== null ? `Ping ${health.dbPingMs} ms · State sync active` : "Awaiting response check",
-        },
-        {
-          name: "Crypto Checkout & Settlement",
-          ok: health.oxapayConfigured,
-          detail: health.oxapayConfigured ? "Instant multi-coin settlement active" : "Temporarily unavailable",
-        },
-        {
-          name: "Abuse & Bot Protection",
-          ok: health.turnstileConfigured,
-          detail: health.turnstileConfigured ? "Security shield active" : "Standard rate guard active",
-        },
-        {
-          name: "Order Receipts & Recovery",
-          ok: true,
-          detail: health.emailConfigured
-            ? "Automated receipt & recovery emails active"
-            : "Instant on-screen voucher + support desk recovery",
-        },
-        {
-          name: "Developer REST API (/api/v1)",
-          ok: true,
-          detail: `${health.apiRateLimits.perSecond}/s · ${health.apiRateLimits.perMinute}/m · ${health.apiRateLimits.perHour}/h · ${health.apiRateLimits.perDay.toLocaleString()}/24h`,
-        },
+        { name: "Account & saved activity", state: health.dbHealthy ? "AVAILABLE" : "UNAVAILABLE", detail: health.dbHealthy ? "Account connection checked" : "Account connection unavailable" },
+        { name: "Search & tools", state: "NOT CHECKED", detail: "Search availability is not checked here" },
+        { name: "Crypto checkout", state: health.oxapayConfigured ? "NOT CHECKED" : "UNAVAILABLE", detail: health.oxapayConfigured ? "Payment availability is not checked here" : "Crypto checkout is temporarily unavailable" },
+        { name: "Email receipts & recovery", state: health.emailConfigured ? "NOT CHECKED" : "UNAVAILABLE", detail: health.emailConfigured ? "Email delivery is not checked here" : "Email delivery is temporarily unavailable; contact support for help" },
+        { name: "Developer API", state: "NOT CHECKED", detail: `Request limits: ${health.apiRateLimits.perSecond}/s · ${health.apiRateLimits.perMinute}/m · ${health.apiRateLimits.perHour}/h · ${health.apiRateLimits.perDay.toLocaleString()}/24h` },
       ]
     : [];
 
@@ -82,18 +60,19 @@ export function StatusPageView({ initialHealth }: { initialHealth: HealthState |
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
           <div>
             <span className="font-mono" style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--pine)", textTransform: "uppercase" }}>
-              LIVE SYSTEM HEALTH · {health?.checkedAt ? new Date(health.checkedAt).toLocaleTimeString() : "..."}
+              LAST CHECKED · {health?.checkedAt ? new Date(health.checkedAt).toLocaleTimeString() : "..."}
             </span>
             <h1 style={{ margin: "0.2rem 0 0", fontSize: "clamp(1.7rem, 3.5vw, 2.3rem)", fontWeight: 500 }}>
               OXINT Service Status
             </h1>
           </div>
           <button type="button" className="paper-btn" disabled={refreshing} onClick={() => void refresh()}>
-            {refreshing ? "Checking..." : "Re-check Latency"}
+            {refreshing ? "Checking..." : "Check again"}
           </button>
         </div>
 
         <div className="ivory-card" style={{ padding: "1.25rem 1.4rem", display: "grid", gap: "0.7rem" }}>
+          {!health && <p role="status">Status information is unavailable. Please try again.</p>}
           {rows.map((r) => (
             <div
               key={r.name}
@@ -120,11 +99,11 @@ export function StatusPageView({ initialHealth }: { initialHealth: HealthState |
                   fontWeight: 700,
                   padding: "0.18rem 0.55rem",
                   borderRadius: "999px",
-                  backgroundColor: r.ok ? "rgba(46, 68, 61, 0.14)" : "rgba(35, 52, 64, 0.1)",
-                  color: r.ok ? "var(--pine)" : "var(--slate)",
+                  backgroundColor: r.state === "AVAILABLE" ? "rgba(46, 68, 61, 0.14)" : "rgba(35, 52, 64, 0.1)",
+                  color: r.state === "AVAILABLE" ? "var(--pine)" : "var(--slate)",
                 }}
               >
-                {r.ok ? "OPERATIONAL" : "PENDING"}
+                {r.state}
               </span>
             </div>
           ))}

@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { captureAndGetReferralCode } from "@/lib/client-ref";
@@ -360,7 +362,7 @@ export function CheckoutPageView({
           benefitLabel?: string;
         };
         if (!res.ok || !data.ok || !data.orderId) {
-          setErrorMsg(data.error || "Could not redeem voucher code.");
+          setErrorMsg(userFacingError(data.error, "Could not redeem voucher code.", res.status));
           if (!authenticated) setCaptchaReset((n) => n + 1);
           return;
         }
@@ -445,7 +447,7 @@ export function CheckoutPageView({
         data = {};
       }
       if (!res.ok || !data.ok || !data.orderId || !data.claimToken || !data.payLink) {
-        setErrorMsg(data.error || "Could not create OxaPay invoice.");
+        setErrorMsg(userFacingError(data.error, "Could not create OxaPay invoice.", res.status));
         if (!authenticated) setCaptchaReset((n) => n + 1);
         return;
       }
@@ -507,7 +509,7 @@ export function CheckoutPageView({
               OxaPay Checkout
             </h1>
             <span style={{ fontSize: "0.85rem", color: "var(--slate-muted)" }}>
-              Instant automated provisioning · 5% crypto slippage protection enabled
+              Access is activated after payment confirmation · Up to 5% underpayment accepted
             </span>
           </div>
           <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
@@ -566,7 +568,7 @@ export function CheckoutPageView({
                     });
                     const d = (await r.json()) as { ok?: boolean; error?: string } & Partial<ActiveOrderState>;
                     if (!r.ok || !d.ok || !d.orderId) {
-                      setLookupError(d.error || "Order not found.");
+                      setLookupError(userFacingError(d.error, "Could not find the order. Please try again.", r.status));
                     } else {
                       setOrder({
                         orderType: d.orderType || "new",
@@ -1101,7 +1103,7 @@ export function CheckoutPageView({
                   )}
                 </div>
                 <p style={{ margin: 0, fontSize: "0.78rem", color: "rgba(255,252,245,0.62)", lineHeight: 1.5 }}>
-                  Once generated, your OxaPay link opens automatically and settles in real time. Help &amp; order recovery:{" "}
+                  Your OxaPay payment link opens when the invoice is ready. Help &amp; order recovery:{" "}
                   <a href="mailto:support@oxint.in" style={{ color: "var(--mist)" }}>support@oxint.in</a> ·{" "}
                   <a href="https://t.me/thatonearyan" target="_blank" rel="noopener noreferrer" style={{ color: "var(--mist)" }}>t.me/thatonearyan</a> ·{" "}
                   <Link href="/faq" style={{ color: "var(--mist)" }}>FAQ</Link>.
@@ -1170,10 +1172,10 @@ export function CheckoutPageView({
             ) : (
               <div style={{ display: "grid", gap: "0.85rem" }}>
                 <div style={{ fontSize: "1.1rem", fontWeight: 600 }}>
-                  Awaiting OxaPay Settlement (${order.amountUsd.toFixed(2)})
+                  Waiting for payment confirmation (${order.amountUsd.toFixed(2)})
                 </div>
                 <p style={{ margin: 0, fontSize: "0.82rem", color: "rgba(255,252,245,0.78)" }}>
-                  Complete crypto transfer in the OxaPay tab. This panel checks automatically every 6 seconds.
+                  Complete crypto transfer in the OxaPay tab. Your payment status updates automatically.
                 </p>
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                   {order.payLink && (

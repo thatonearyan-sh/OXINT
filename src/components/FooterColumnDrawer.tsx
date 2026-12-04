@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { ChevronDownIcon } from "./Icons";
+import { useId, useState } from "react";
 
 interface FooterColumnDrawerProps {
   title: string;
@@ -10,6 +9,7 @@ interface FooterColumnDrawerProps {
 
 export function FooterColumnDrawer({ title, children }: FooterColumnDrawerProps) {
   const [open, setOpen] = useState(false);
+  const panelId = useId();
 
   return (
     <div className="footer-col-group">
@@ -17,21 +17,14 @@ export function FooterColumnDrawer({ title, children }: FooterColumnDrawerProps)
         type="button"
         className="footer-col-trigger"
         aria-expanded={open}
+        aria-controls={panelId}
         onClick={() => setOpen((p) => !p)}
       >
         <span>{title}</span>
-        <ChevronDownIcon
-          width={15}
-          height={15}
-          className="footer-col-chevron"
-          style={{
-            transform: open ? "rotate(180deg)" : "rotate(0deg)",
-            transition: "transform 0.25s cubic-bezier(0.22, 1, 0.36, 1)",
-          }}
-        />
+        <span className="footer-drawer-plus" aria-hidden="true" />
       </button>
       <strong className="footer-col-heading">{title}</strong>
-      <div className="footer-drawer-collapse" data-open={open ? "true" : "false"}>
+      <div id={panelId} className="footer-drawer-collapse" data-open={open ? "true" : "false"}>
         <div className="footer-col-links" data-open={open ? "true" : "false"}>
           {children}
         </div>

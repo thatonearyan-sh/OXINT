@@ -36,7 +36,7 @@ export default async function PricingPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
       <SiteHeader session={boot.session} authRequired={boot.authRequired} />
-      <main style={{ flex: 1 }}>
+      <main className="field-interior" style={{ flex: 1 }}>
         <PricingCatalogView
           freeDailyLimit={boot.globalFreeDailyLimit}
           authenticated={boot.session.authenticated && boot.session.role === "key"}
@@ -46,7 +46,7 @@ export default async function PricingPage() {
         <section className="paper-scope" style={{ padding: "0 max(1rem, 3%) 3.5rem" }}>
           <div className="ivory-card" style={{ maxInlineSize: "1260px", marginInline: "auto", padding: "1.45rem 1.65rem", display: "grid", gap: "0.85rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-              <h2 style={{ margin: 0, fontSize: "1.3rem", fontWeight: 500 }}>Billing, Pass &amp; Settlement FAQ</h2>
+              <h2 style={{ margin: 0, fontSize: "1.3rem", fontWeight: 500 }}>Billing &amp; Plans FAQ</h2>
               <Link href="/faq" className="paper-btn" style={{ textDecoration: "none", fontSize: "0.78rem" }}>
                 View Full FAQ →
               </Link>

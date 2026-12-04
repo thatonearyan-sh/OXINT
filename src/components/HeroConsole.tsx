@@ -46,7 +46,7 @@ const TARGET_CHIPS: {
   {
     id: "auto",
     label: "All",
-    placeholder: "Email, user@, @domain, phone, name, VIN, ID, IP, or composite...",
+    placeholder: "Email, phone, name, IP or ID...",
     icon: <SearchIcon width={14} height={14} />,
   },
   {
@@ -251,11 +251,11 @@ export const HeroConsole = memo(function HeroConsole({
       <picture className="hero-bg-picture">
         <source
           media="(min-width: 768px)"
-          srcSet="/assets/heroes/ocean-tool-hero-chart-table-desktop.webp"
+          srcSet="/assets/field-notes/connections-approved.webp"
         />
         <img
-          src="/assets/heroes/ocean-tool-hero-chart-table-mobile.webp"
-          alt="Nautical survey chart and brass dividers resting on matte slate desk"
+          src="/assets/field-notes/connections-approved.webp"
+          alt=""
           className="hero-bg-img"
           fetchPriority="high"
         />
@@ -264,7 +264,8 @@ export const HeroConsole = memo(function HeroConsole({
 
       <div className="hero-inner">
         <div>
-          <h1 className="hero-heading">Lookup any identifier.</h1>
+          <p className="field-workspace-eyebrow">Field notes / Search desk</p>
+          <h1 className="hero-heading">Start here.</h1><p className="field-workspace-intro">Search a name, email, phone or ID.</p>
 
           <div className="search-console paper-scope">
             <div className="console-top-bar">
@@ -381,7 +382,7 @@ export const HeroConsole = memo(function HeroConsole({
                       ref={textAreaRef}
                       rows={4}
                       className="ivory-textarea font-mono"
-                      placeholder={`UTF-8 list, one target per line (chunked up to ${effectiveBatchCap} per batch request):\nexample@gmail.com\n+14155550199`}
+                      placeholder={`Enter one search per line (up to ${effectiveBatchCap} at a time):\nexample@gmail.com\n+14155550199`}
                       aria-label="Batch search queries"
                       value={queryText}
                       onChange={(e) => onQueryChange(e.target.value)}

@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BRAND } from "@/lib/brand";
+import { BrandLockup } from "./BrandLockup";
+import { useFieldHeader } from "./useFieldHeader";
 import type { SessionContext } from "@/lib/access-control";
-import { BrandMark, LogoutIcon } from "./Icons";
+import { LogoutIcon } from "./Icons";
 import { NavMoreMenu } from "./NavMoreMenu";
 
 interface SiteHeaderProps {
@@ -15,7 +16,9 @@ interface SiteHeaderProps {
 
 export function SiteHeader({ session, authRequired = true }: SiteHeaderProps) {
   const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const header = useFieldHeader();
+  const mobileOpen = header.open;
+  const setMobileOpen = header.setOpen;
   const [loggingOut, setLoggingOut] = useState(false);
   const [navPending, setNavPending] = useState(false);
   const authenticated = Boolean(session?.authenticated);
@@ -89,7 +92,7 @@ export function SiteHeader({ session, authRequired = true }: SiteHeaderProps) {
   }
 
   return (
-    <header className="site-header slate-scope">
+    <header className={`site-header slate-scope${header.hidden ? " header-hidden" : ""}`} onPointerEnter={header.cancelClose} onPointerLeave={header.pointerLeave}>
       {navPending && <div className="route-progress-bar" aria-hidden="true" />}
       <div className="header-inner">
         <Link
@@ -103,8 +106,7 @@ export function SiteHeader({ session, authRequired = true }: SiteHeaderProps) {
             else window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         >
-          <BrandMark tone="slate" size={28} />
-          <span className="brand-title">{BRAND.name}</span>
+          <BrandLockup />
         </Link>
 
         <nav className="nav-links" aria-label="Primary pages">
@@ -189,11 +191,13 @@ export function SiteHeader({ session, authRequired = true }: SiteHeaderProps) {
           <button
             type="button"
             className="slate-btn mobile-menu-toggle"
+            aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
             aria-controls="site-mobile-drawer"
-            onClick={() => setMobileOpen((p) => !p)}
+            onPointerEnter={header.pointerOpen}
+            onClick={header.toggle}
           >
-            <span>{mobileOpen ? "Close" : "Menu"}</span>
+            <span className="field-menu-lines" aria-hidden="true"><i /><i /></span>
           </button>
         </div>
       </div>

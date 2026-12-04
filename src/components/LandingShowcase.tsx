@@ -55,7 +55,7 @@ const SAMPLE_PROFILES = [
       { kind: "AUTH", label: "Syntax Verified ✓", tone: "pine" },
       { kind: "COST", label: "$0 Quota Used", tone: "pine" },
     ],
-    hygieneLabel: "Zero upstream quota billed for built-in registry tools",
+    hygieneLabel: "Built-in registry lookups do not use search credits",
   },
   {
     id: "api",
@@ -143,7 +143,7 @@ export function LandingShowcase({
                 Correlation graphs, registry checkers &amp; metered REST APIs under one roof.
               </h2>
               <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.6 }}>
-                Stop stitching together broken Telegram bots and fragmented lookup scripts. Query breached indexes with Smart Mode cost protection, inspect Indian financial &amp; postal identifiers instantly, pivot across linked IPs/domains, and issue scoped API keys with per-second rate enforcement.
+                Search records, inspect identifiers and connect your own tools through the API.
               </p>
               <div className="landing-mini-stats">
                 <div className="landing-stat-box">
@@ -152,7 +152,7 @@ export function LandingShowcase({
                 </div>
                 <div className="landing-stat-box">
                   <strong className="font-serif tabular-nums">Up to 25×</strong>
-                  <span>Queued batch lookups</span>
+                  <span>Batch lookups</span>
                 </div>
                 <div className="landing-stat-box">
                   <strong className="font-serif tabular-nums">12+ Modules</strong>
@@ -170,8 +170,8 @@ export function LandingShowcase({
               }}
             >
               <img
-                src="/assets/showcase/hero-intelligence-console.jpg"
-                alt="OXINT workspace correlation rings and dossier card layout"
+                src="/assets/field-notes/connections-approved.webp"
+                alt="Illustrated research map with connected markers"
                 style={{ width: "100%", height: "auto", display: "block", objectFit: "cover" }}
               />
             </div>
@@ -361,9 +361,9 @@ export function LandingShowcase({
             >
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.6rem" }}>
                 <div>
-                  <strong style={{ fontSize: "1.02rem" }}>Live Offline PAN Structural Analyzer</strong>
+                  <strong style={{ fontSize: "1.02rem" }}>PAN Format Checker</strong>
                   <span style={{ display: "block", fontSize: "0.8rem", color: "var(--slate-muted)" }}>
-                    Runs right inside your browser (`$0` cost). Try typing or picking a sample:
+                    Check a PAN format at no cost. Type one or choose a sample:
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
@@ -515,8 +515,8 @@ export function LandingShowcase({
                 }}
               >
                 <img
-                  src="/assets/showcase/api-network-topology.jpg"
-                  alt="OXINT distributed REST API v1 routing topology"
+                  src="/assets/field-notes/lighthouse.webp"
+                  alt="Illustrated lighthouse and connected coastal beacons"
                   style={{ width: "100%", height: "auto", display: "block", objectFit: "cover" }}
                 />
                 <div style={{ padding: "1rem 1.15rem", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.6rem" }}>
@@ -542,10 +542,10 @@ export function LandingShowcase({
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "0.75rem" }}>
             <div>
               <span className="font-mono" style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--pine)", textTransform: "uppercase" }}>
-                Built-In Utility Suite · Free Forever Quotas
+                Tools & utilities
               </span>
               <h2 style={{ margin: "0.2rem 0 0", fontSize: "clamp(1.5rem, 3vw, 2.05rem)", fontWeight: 500 }}>
-                6 Verification Tools Included in Every Account
+                Six tools for a closer look
               </h2>
             </div>
             <Link href="/tools" prefetch={false} className="paper-btn" style={{ textDecoration: "none" }}>

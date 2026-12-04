@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -92,7 +94,7 @@ export function ApiPortalView({
         freeApiKeySlots?: number;
       };
       if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || "Could not load API keys.");
+        setErrorMsg(userFacingError(data.error, "Could not load API keys.", res.status));
         return;
       }
       setKeys(data.keys || []);
@@ -137,7 +139,7 @@ export function ApiPortalView({
         feePaidUsd?: number;
       };
       if (!res.ok || !data.ok || !data.secret) {
-        setErrorMsg(data.error || "Unable to mint API key.");
+        setErrorMsg(userFacingError(data.error, "Unable to mint API key.", res.status));
         return;
       }
       setRevealedSecret({ name: data.apiKey?.name || "OXINT API Key", secret: data.secret });
@@ -164,7 +166,7 @@ export function ApiPortalView({
     });
     const data = (await res.json()) as { ok?: boolean; error?: string; rotatedSecret?: string; webhookSigningSecret?: string; apiKey?: ApiKeyItem };
     if (!res.ok || !data.ok) {
-      setErrorMsg(data.error || "Key update failed.");
+      setErrorMsg(userFacingError(data.error, "Key update failed.", res.status));
       return;
     }
     if (data.rotatedSecret) {

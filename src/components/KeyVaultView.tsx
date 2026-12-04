@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ALL_OFFER_IDS,
@@ -164,7 +166,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         upstreamHealth?: UpstreamChannelSnapshot[];
       }>(res);
       if (!res.ok || !data?.ok) {
-        setErrorMsg(data?.error || `Failed to load key vault (${res.status}).`);
+        setErrorMsg(userFacingError(data?.error, `Failed to load key vault (${res.status}).`, res.status));
         return;
       }
       if (typeof data.globalFreeDailyLimit === "number") {
@@ -254,7 +256,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         key?: { label: string; fullName?: string; clientId?: string };
       }>(res);
       if (!res.ok || !data?.ok || !data.passcode) {
-        setErrorMsg(data?.error || `Failed to create key (${res.status}).`);
+        setErrorMsg(userFacingError(data?.error, `Failed to create key (${res.status}).`, res.status));
         return;
       }
       setMintedBanner({
@@ -301,7 +303,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
       });
       const data = await safeParseJson<{ ok?: boolean; error?: string; passcode?: string }>(res);
       if (!res.ok || !data?.ok) {
-        setErrorMsg(data?.error || "Update failed.");
+        setErrorMsg(userFacingError(data?.error, "Update failed.", res.status));
         return null;
       }
       onNotify?.(successMsg);
@@ -438,7 +440,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
       const res = await fetch(`/api/vault/inspect?keyId=${encodeURIComponent(keyId)}`, { cache: "no-store" });
       const data = await safeParseJson<{ ok?: boolean; error?: string } & CheckupData>(res);
       if (!res.ok || !data?.ok) {
-        setErrorMsg(data?.error || "Failed to load detailed client checkup.");
+        setErrorMsg(userFacingError(data?.error, "Failed to load detailed client checkup.", res.status));
         return;
       }
       setCheckupData(data);
@@ -463,7 +465,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
       });
       const data = await safeParseJson<{ ok?: boolean; error?: string }>(res);
       if (!res.ok || !data?.ok) {
-        setErrorMsg(data?.error || "Failed to send email to client.");
+        setErrorMsg(userFacingError(data?.error, "Failed to send email to client.", res.status));
         return;
       }
       onNotify?.(`Account status emailed to ${k.email || k.clientId}`);
@@ -577,7 +579,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
           </div>
           <div>
             <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, marginBlockEnd: "0.28rem" }}>Max Logins</label>
-            <input type="number" min={0} max={25} className="ivory-input font-mono" value={maxSessions} onChange={(e) => setMaxSessions(Number(e.target.value))} />
+            <input aria-label="Maximum sessions" type="number" min={0} max={25} className="ivory-input font-mono" value={maxSessions} onChange={(e) => setMaxSessions(Number(e.target.value))} />
           </div>
           <div>
             <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, marginBlockEnd: "0.28rem" }}>Note / Tag (opt.)</label>
@@ -1048,7 +1050,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         </div>
 
         {showFeed && (
-          <div className="table-scroll" style={{ maxBlockSize: "340px" }}>
+          <div className="table-scroll" role="region" aria-label="Platform activity feed" tabIndex={0} style={{ maxBlockSize: "340px" }}>
             <table className="ledger-table">
               <thead>
                 <tr><th>Time</th><th>Client</th><th>Channel</th><th>Target Query</th><th>Hits</th><th>Billed</th><th>Upstream</th><th>Inspect</th></tr>
@@ -1113,7 +1115,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
           <span className="pill-tag tabular-nums">{referrals.length} active codes</span>
         </div>
 
-        <div style={{ overflowX: "auto" }}>
+        <div role="region" aria-label="Campaign and referral attribution" tabIndex={0} style={{ overflowX: "auto" }}>
           <table className="result-table">
             <thead>
               <tr>

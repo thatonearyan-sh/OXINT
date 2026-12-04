@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ALL_OFFER_IDS, computeOffersTotalUsd, OFFER_CATALOG, type OfferId } from "@/lib/offers";
 import { HumanCheck, type HumanProof } from "./HumanCheck";
@@ -234,7 +236,7 @@ export function StorefrontCheckout({
         data = {};
       }
       if (!res.ok || !data.ok || !data.orderId || !data.claimToken || !data.payLink) {
-        setErrorMsg(data.error || "Unable to create OxaPay checkout.");
+        setErrorMsg(userFacingError(data.error, "Unable to create OxaPay checkout.", res.status));
         if (!isUpgrade) setCaptchaReset((n) => n + 1);
         return;
       }
@@ -355,7 +357,7 @@ export function StorefrontCheckout({
 
           {order.status === "paid" && order.orderType === "upgrade" ? (
             <div style={{ fontSize: "0.86rem", color: "var(--mist)", fontWeight: 600 }}>
-              Payment confirmed. Your account ({order.clientId || clientId}) permissions and balance are upgraded live.
+              Payment confirmed. Your account ({order.clientId || clientId}) access and balance have been updated.
             </div>
           ) : order.status === "paid" && order.passcode ? (
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
@@ -545,7 +547,7 @@ export function StorefrontCheckout({
             <SearchIcon width={15} height={15} />
             <span>
               {!oxapayReady
-                ? "OxaPay Key Pending Setup"
+                ? "Crypto checkout temporarily unavailable"
                 : creating
                   ? "Creating Invoice..."
                   : `Checkout $${totalUsd.toFixed(2)} via OxaPay`}

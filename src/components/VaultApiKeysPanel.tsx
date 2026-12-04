@@ -1,5 +1,7 @@
 "use client";
 
+import { userFacingError } from "@/lib/user-facing-error";
+
 import { useState } from "react";
 import { buildBuyerApiKitHtml } from "@/lib/api-docs-kit";
 import { deploymentApi } from "@/lib/api-locations";
@@ -218,7 +220,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || "Probe failed.");
+        setError(userFacingError(data.error, "Probe failed.", res.status));
         return;
       }
       onNotify?.(
@@ -282,7 +284,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || `Mint failed (${res.status}).`);
+        setError(userFacingError(data.error, `Mint failed (${res.status}).`, res.status));
         return;
       }
       if (Array.isArray(data.batch)) {
@@ -315,7 +317,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || "Key update failed.");
+        setError(userFacingError(data.error, "Key update failed.", res.status));
         return;
       }
       if (data.rotatedSecret) {
@@ -364,7 +366,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
       const res = await fetch(`/api/keys/usage?apiKeyId=${encodeURIComponent(apiKeyId)}&limit=15`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Could not load usage.");
+        setError(userFacingError(data.error, "Could not load usage.", res.status));
         return;
       }
       setUsageKeyId(apiKeyId);
@@ -467,11 +469,11 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 165px), 1fr))", gap: "0.65rem" }}>
           <div>
             <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Key Name</label>
-            <input className="ivory-input" value={name} onChange={(e) => setName(e.target.value)} />
+            <input aria-label="Key name" className="ivory-input" value={name} onChange={(e) => setName(e.target.value)} />
           </div>
           <div>
             <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Wallet Mode</label>
-            <select className="ivory-input font-mono" value={walletMode} onChange={(e) => setWalletMode(e.target.value as KeyWalletMode)}>
+            <select aria-label="Wallet mode" className="ivory-input font-mono" value={walletMode} onChange={(e) => setWalletMode(e.target.value as KeyWalletMode)}>
               <option value="standalone">Prepaid Key Wallet ($)</option>
               <option value="unlimited">Unlimited Calls</option>
               <option value="owner">Link Website User Account</option>
@@ -480,13 +482,13 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
           {walletMode === "standalone" && (
             <div>
               <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Key Budget (USD)</label>
-              <input type="number" step="0.01" min="0" className="ivory-input font-mono" value={creditBalance} onChange={(e) => setCreditBalance(e.target.value)} />
+              <input aria-label="Key budget in US dollars" type="number" step="0.01" min="0" className="ivory-input font-mono" value={creditBalance} onChange={(e) => setCreditBalance(e.target.value)} />
             </div>
           )}
           {walletMode === "owner" && (
             <div>
               <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Owner Client</label>
-              <select className="ivory-input font-mono" value={targetClientId} onChange={(e) => setTargetClientId(e.target.value)}>
+              <select aria-label="Owner client" className="ivory-input font-mono" value={targetClientId} onChange={(e) => setTargetClientId(e.target.value)}>
                 <option value="">Select user account...</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>{c.clientId} · {c.fullName}</option>
@@ -496,7 +498,7 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
           )}
           <div>
             <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Validity Window</label>
-            <select className="ivory-input font-mono" value={expiryMode} onChange={(e) => setExpiryMode(e.target.value as "fixed" | "sliding" | "never")}>
+            <select aria-label="Validity window" className="ivory-input font-mono" value={expiryMode} onChange={(e) => setExpiryMode(e.target.value as "fixed" | "sliding" | "never")}>
               <option value="fixed">Fixed Days from Now</option>
               <option value="sliding">Sliding Days (1st Call)</option>
               <option value="never">No Expiry</option>
@@ -505,12 +507,12 @@ export function VaultApiKeysPanel({ clients, apiKeys, upstreamHealth, onRefresh,
           {expiryMode !== "never" && (
             <div>
               <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Days (1–3650)</label>
-              <input type="number" min={1} max={3650} className="ivory-input font-mono" value={days} onChange={(e) => setDays(e.target.value)} />
+              <input aria-label="Validity days" type="number" min={1} max={3650} className="ivory-input font-mono" value={days} onChange={(e) => setDays(e.target.value)} />
             </div>
           )}
           <div>
             <label style={{ display: "block", fontSize: "0.72rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Batch Mint Qty</label>
-            <input type="number" min={1} max={20} className="ivory-input font-mono" value={batchCount} onChange={(e) => setBatchCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
+            <input aria-label="Batch mint quantity" type="number" min={1} max={20} className="ivory-input font-mono" value={batchCount} onChange={(e) => setBatchCount(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
           </div>
         </div>
 
