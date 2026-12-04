@@ -1,8 +1,7 @@
-import { CheckoutPageView } from "@/components/CheckoutPageView";
+import { CheckoutPageView, type CheckoutKind } from "@/components/CheckoutPageView";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { sanitizeOffers } from "@/lib/offers";
-import type { PurchaseKind } from "@/lib/oxapay";
 import { buildPageMetadata } from "@/lib/seo";
 import { getSharedPageBootstrap } from "@/lib/server-page-props";
 
@@ -31,8 +30,12 @@ export default async function CheckoutPage({
 }) {
   const [boot, params] = await Promise.all([getSharedPageBootstrap(), searchParams]);
   const rawKind = typeof params.kind === "string" ? params.kind : "package";
-  const validKind: PurchaseKind =
-    rawKind === "pass" || rawKind === "topup" || rawKind === "api_unlimited" || rawKind === "custom_offers"
+  const validKind: CheckoutKind =
+    rawKind === "pass" ||
+    rawKind === "topup" ||
+    rawKind === "api_unlimited" ||
+    rawKind === "custom_offers" ||
+    rawKind === "voucher"
       ? rawKind
       : "package";
   const plan = typeof params.plan === "string" ? params.plan : undefined;

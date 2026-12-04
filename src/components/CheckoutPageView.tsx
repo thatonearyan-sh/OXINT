@@ -26,6 +26,8 @@ import type { PurchaseKind } from "@/lib/oxapay";
 import { HumanCheck, type HumanProof } from "./HumanCheck";
 import { CloseIcon, CopyIcon, SearchIcon } from "./Icons";
 
+export type CheckoutKind = PurchaseKind | "voucher";
+
 interface CheckoutPageViewProps {
   oxapayReady: boolean;
   turnstileSiteKey: string;
@@ -35,7 +37,7 @@ interface CheckoutPageViewProps {
   userFullName?: string;
   userEmail?: string;
   existingOffers: OfferId[];
-  initialKind?: PurchaseKind;
+  initialKind?: CheckoutKind;
   initialPlanId?: string;
   initialAmountUsd?: number;
   initialOffers?: OfferId[];
@@ -77,7 +79,8 @@ export function CheckoutPageView({
   const ownedSet = useMemo(() => new Set(existingOffers), [existingOffers]);
   const invoiceRef = useRef<HTMLElement | null>(null);
 
-  const [purchaseKind, setPurchaseKind] = useState<PurchaseKind>(initialKind);
+  const [purchaseKind, setPurchaseKind] = useState<CheckoutKind>(initialKind);
+  const [voucherCode, setVoucherCode] = useState("");
   const [packagePlanId, setPackagePlanId] = useState<PackagePlanId>(
     (getPackagePlan(initialPlanId)?.id as PackagePlanId) || "pro_24"
   );
@@ -245,6 +248,18 @@ export function CheckoutPageView({
         offers: authenticated && role === "key" ? existingOffers : [],
       };
     }
+    if (purchaseKind === "voucher") {
+      return {
+        planId: undefined,
+        title: "INR (UPI) / Prepaid Voucher Code",
+        totalPayUsd: 0,
+        bonusUsd: 0,
+        creditedUsd: 0,
+        approxSearches: 0,
+        note: "Redeem any OXV-XXXX-XXXX-XXXX code for instant account or upgrade activation",
+        offers: [],
+      };
+    }
     if (purchaseKind === "api_unlimited") {
       const api = getApiUnlimitedPlan(apiPlanId)!;
       const scopes = customOffers.length > 0 ? customOffers : ALL_OFFER_IDS;
@@ -306,6 +321,76 @@ export function CheckoutPageView({
         return;
       }
     }
+
+    if (purchaseKind === "voucher") {
+      const cleanCode = voucherCode.trim();
+      if (cleanCode.length < 8) {
+        setErrorMsg("Enter a valid voucher code (e.g. OXV-XXXX-XXXX-XXXX).");
+        return;
+      }
+      setCreating(true);
+      setErrorMsg(null);
+      try {
+        const res = await fetch("/api/redeem", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            code: cleanCode,
+            fullName: fullName.trim(),
+            email: email.trim(),
+            apiKeyName: apiKeyName.trim(),
+            referralCode: captureAndGetReferralCode(),
+            ...(humanProof || {}),
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          error?: string;
+          orderId?: string;
+          orderType?: "new" | "upgrade";
+          purchaseKind?: PurchaseKind;
+          planId?: string | null;
+          amountUsd?: number;
+          bonusUsd?: number;
+          creditedUsd?: number;
+          selectedOffers?: OfferId[];
+          clientId?: string;
+          passcode?: string;
+          apiKeySecret?: string;
+          benefitLabel?: string;
+        };
+        if (!res.ok || !data.ok || !data.orderId) {
+          setErrorMsg(data.error || "Could not redeem voucher code.");
+          if (!authenticated) setCaptchaReset((n) => n + 1);
+          return;
+        }
+        setOrder({
+          orderType: data.orderType || "new",
+          purchaseKind: data.purchaseKind || "topup",
+          planId: data.planId,
+          orderId: data.orderId,
+          claimToken: "",
+          status: "paid",
+          amountUsd: data.amountUsd || 0,
+          bonusUsd: data.bonusUsd ?? 0,
+          creditedUsd: data.creditedUsd ?? data.amountUsd ?? 0,
+          selectedOffers: data.selectedOffers || [],
+          clientId: data.clientId,
+          passcode: data.passcode,
+          apiKeySecret: data.apiKeySecret,
+        });
+        setVoucherCode("");
+        setTimeout(() => {
+          invoiceRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }, 120);
+      } catch {
+        setErrorMsg("Network error redeeming voucher.");
+      } finally {
+        setCreating(false);
+      }
+      return;
+    }
+
     if (purchaseKind === "topup" && summary.totalPayUsd < MIN_STANDALONE_TOPUP_USD) {
       setErrorMsg(`Minimum top-up is $${MIN_STANDALONE_TOPUP_USD}.00.`);
       return;
@@ -571,6 +656,7 @@ export function CheckoutPageView({
             { id: "topup" as const, label: "Bonus Top-Up" },
             { id: "api_unlimited" as const, label: "Unlimited API Key" },
             { id: "custom_offers" as const, label: "Custom Modules" },
+            { id: "voucher" as const, label: "INR / Redeem Code" },
           ].map((k) => (
             <button
               key={k.id}
@@ -851,6 +937,53 @@ export function CheckoutPageView({
               </div>
             )}
 
+            {purchaseKind === "voucher" && (
+              <div style={{ display: "grid", gap: "0.85rem" }}>
+                <div
+                  style={{
+                    padding: "0.9rem 1rem",
+                    borderRadius: "0.65rem",
+                    backgroundColor: "var(--paper)",
+                    border: "1px solid var(--border-paper)",
+                    display: "grid",
+                    gap: "0.35rem",
+                  }}
+                >
+                  <strong style={{ fontSize: "0.9rem", color: "var(--slate)" }}>
+                    Pay via INR (UPI / IMPS) or Redeem Partner Code
+                  </strong>
+                  <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--slate-muted)", lineHeight: 1.5 }}>
+                    Want to pay in INR via UPI without exchange hassles? Message{" "}
+                    <a
+                      href="https://t.me/thatonearyan"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: "var(--pine)", fontWeight: 700 }}
+                    >
+                      t.me/thatonearyan
+                    </a>{" "}
+                    with your plan or top-up amount, receive an instant single-use{" "}
+                    <code className="font-mono">OXV-XXXX-XXXX-XXXX</code> code, and paste it below for immediate activation.
+                  </p>
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBlockEnd: "0.3rem" }}>
+                    Voucher Code *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    className="ivory-input font-mono"
+                    placeholder="OXV-XXXX-XXXX-XXXX"
+                    value={voucherCode}
+                    onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                    style={{ letterSpacing: "0.06em", fontWeight: 700 }}
+                  />
+                </div>
+              </div>
+            )}
+
             {!authenticated && (
               <HumanCheck
                 siteKey={turnstileSiteKey}
@@ -870,7 +1003,7 @@ export function CheckoutPageView({
               <div>
                 <div style={{ fontSize: "0.76rem", color: "var(--slate-muted)" }}>{summary.note}</div>
                 <strong className="font-serif tabular-nums" style={{ fontSize: "1.7rem", color: "var(--pine)" }}>
-                  ${summary.totalPayUsd.toFixed(2)} USD
+                  {purchaseKind === "voucher" ? "Voucher Activation" : `$${summary.totalPayUsd.toFixed(2)} USD`}
                 </strong>
                 {summary.bonusUsd > 0 && (
                   <span className="font-mono" style={{ display: "block", fontSize: "0.74rem", color: "var(--pine)", fontWeight: 700 }}>
@@ -882,15 +1015,24 @@ export function CheckoutPageView({
               <button
                 type="submit"
                 className="pine-submit-btn"
-                disabled={creating || !oxapayReady || summary.totalPayUsd < 1}
+                disabled={
+                  creating ||
+                  (purchaseKind === "voucher"
+                    ? voucherCode.trim().length < 8
+                    : !oxapayReady || summary.totalPayUsd < 1)
+                }
               >
                 <SearchIcon width={15} height={15} />
                 <span>
-                  {!oxapayReady
-                    ? "OxaPay Offline"
-                    : creating
-                      ? "Creating Invoice..."
-                      : `Pay $${summary.totalPayUsd.toFixed(2)} via OxaPay`}
+                  {purchaseKind === "voucher"
+                    ? creating
+                      ? "Redeeming Voucher..."
+                      : "Redeem & Activate Now"
+                    : !oxapayReady
+                      ? "OxaPay Offline"
+                      : creating
+                        ? "Creating Invoice..."
+                        : `Pay $${summary.totalPayUsd.toFixed(2)} via OxaPay`}
                 </span>
               </button>
             </div>
@@ -938,15 +1080,25 @@ export function CheckoutPageView({
                   {summary.title}
                 </h2>
                 <div style={{ fontSize: "0.85rem", color: "rgba(255,252,245,0.78)", display: "grid", gap: "0.35rem" }}>
-                  <div>• Payment Due: <strong style={{ color: "var(--ivory)" }}>${summary.totalPayUsd.toFixed(2)} USD</strong></div>
-                  {summary.creditedUsd > 0 && (
-                    <div>
-                      • Wallet Added: <strong style={{ color: "var(--mist)" }}>${summary.creditedUsd.toFixed(2)}</strong> (~{summary.approxSearches.toLocaleString()} searches)
-                    </div>
+                  {purchaseKind === "voucher" ? (
+                    <>
+                      <div>• Mode: <strong style={{ color: "var(--ivory)" }}>Instant Single-Use Code Redemption</strong></div>
+                      <div>• Eligible Tiers: <strong style={{ color: "var(--mist)" }}>Packages, Passes, Top-Ups &amp; API Keys</strong></div>
+                      <div>• INR / UPI Option: <strong style={{ color: "var(--ivory)" }}>Get code via Telegram support</strong></div>
+                    </>
+                  ) : (
+                    <>
+                      <div>• Payment Due: <strong style={{ color: "var(--ivory)" }}>${summary.totalPayUsd.toFixed(2)} USD</strong></div>
+                      {summary.creditedUsd > 0 && (
+                        <div>
+                          • Wallet Added: <strong style={{ color: "var(--mist)" }}>${summary.creditedUsd.toFixed(2)}</strong> (~{summary.approxSearches.toLocaleString()} searches)
+                        </div>
+                      )}
+                      <div>• Crypto Gateway: <strong style={{ color: "var(--ivory)" }}>OxaPay (USDT, BTC, LTC, SOL, TON, TRX)</strong></div>
+                      <div>• Underpayment Buffer: <strong style={{ color: "var(--mist)" }}>5% auto-accepted</strong></div>
+                      <div>• Backup Delivery: <strong style={{ color: "var(--ivory)" }}>Screen reveal + receipt email</strong></div>
+                    </>
                   )}
-                  <div>• Crypto Gateway: <strong style={{ color: "var(--ivory)" }}>OxaPay (USDT, BTC, LTC, SOL, TON, TRX)</strong></div>
-                  <div>• Underpayment Buffer: <strong style={{ color: "var(--mist)" }}>5% auto-accepted</strong></div>
-                  <div>• Backup Delivery: <strong style={{ color: "var(--ivory)" }}>Screen reveal + receipt email</strong></div>
                 </div>
                 <p style={{ margin: 0, fontSize: "0.78rem", color: "rgba(255,252,245,0.62)", lineHeight: 1.5 }}>
                   Once generated, your OxaPay link opens automatically and settles in real time. Help &amp; order recovery:{" "}

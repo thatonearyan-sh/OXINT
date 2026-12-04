@@ -9,6 +9,7 @@ import { captureAndGetReferralCode } from "@/lib/client-ref";
 import { API_UNLIMITED_PLANS, PACKAGE_PLANS, TIME_PASS_PLANS, type OfferId } from "@/lib/offers";
 import { HumanCheck, type HumanProof } from "./HumanCheck";
 import { BrandMark, CloseIcon, CopyIcon, EyeMaskIcon } from "./Icons";
+import { LandingShowcase } from "./LandingShowcase";
 
 export interface AuthSuccessPayload {
   role: SessionRole;
@@ -298,58 +299,124 @@ export function PasscodeGate({
     }
   }
 
-  const cardWidth = entryMode === "new" && newPlanMode === "paid" ? "760px" : "495px";
+  const cardWidth = entryMode === "new" && newPlanMode === "paid" ? "640px" : "495px";
+
+  function jumpToSignup() {
+    setEntryMode("new");
+    setNewPlanMode("free");
+    setCreatedReceipt(null);
+    document.getElementById("gate-access-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function jumpToSignIn() {
+    setEntryMode("existing");
+    setCreatedReceipt(null);
+    document.getElementById("gate-access-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => inputRef.current?.focus(), 200);
+  }
 
   return (
-    <section
-      className="paper-scope"
-      style={{
-        minBlockSize: "calc(100dvh - 4.25rem)",
-        display: "grid",
-        placeItems: "center",
-        padding: "clamp(1rem, 3.5vw, 2rem) 0.85rem",
-        position: "relative",
-        overflow: "clip",
-      }}
-    >
-      <img
-        src="/assets/elements/ocean-tool-coast-contours.svg"
-        alt=""
-        aria-hidden="true"
-        className="hide-mobile"
-        style={{
-          position: "absolute",
-          insetInlineEnd: "-2rem",
-          insetBlockEnd: "-1rem",
-          inlineSize: "360px",
-          opacity: 0.45,
-          pointerEvents: "none",
-        }}
-      />
+    <div style={{ display: "grid" }}>
+      <section className="landing-hero-band slate-scope">
+        <div className="landing-hero-grid">
+          <div style={{ display: "grid", gap: "1.1rem" }}>
+            <span
+              className="font-mono"
+              style={{
+                justifySelf: "start",
+                fontSize: "0.72rem",
+                fontWeight: 700,
+                padding: "0.24rem 0.65rem",
+                borderRadius: "999px",
+                backgroundColor: "rgba(169, 201, 213, 0.14)",
+                border: "1px solid rgba(169, 201, 213, 0.3)",
+                color: "var(--mist)",
+                letterSpacing: "0.04em",
+              }}
+            >
+              BREACH CORRELATION · INDIAN &amp; NETWORK TOOLS · REST API V1
+            </span>
 
-      <div
-        style={{
-          inlineSize: "100%",
-          maxInlineSize: cardWidth,
-          display: "grid",
-          gap: "1.15rem",
-          position: "relative",
-          zIndex: 1,
-        }}
-      >
-        <div
-          key={shakeTick > 0 ? `shake-${shakeTick}` : "gate-card"}
-          className={`ivory-card${shakeTick > 0 ? " shake-once" : ""}`}
-          style={{
-            inlineSize: "100%",
-            padding: "clamp(1.4rem, 4vw, 2rem)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.65rem", marginBlockEnd: "1.1rem", flexWrap: "wrap" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
-              <BrandMark tone="paper" size={30} />
-              <h1 style={{ margin: 0, fontSize: "1.45rem", fontWeight: 500 }}>{BRAND.name}</h1>
+            <h1
+              style={{
+                margin: 0,
+                fontSize: "clamp(1.95rem, 4.4vw, 3.1rem)",
+                fontWeight: 500,
+                lineHeight: 1.09,
+                letterSpacing: "-0.02em",
+                color: "var(--ivory)",
+              }}
+            >
+              Search leaked indexes, decode records &amp; automate lookups — from one console.
+            </h1>
+
+            <p
+              style={{
+                margin: 0,
+                fontSize: "clamp(0.92rem, 1.5vw, 1.04rem)",
+                color: "rgba(255, 252, 245, 0.8)",
+                lineHeight: 1.6,
+                maxInlineSize: "56ch",
+              }}
+            >
+              Start free with <strong>{freeDailyLimit} searches/day</strong>, scale to metered retail credits ($10 = ~750 searches) or predictable Daily Fair-Use Passes ($14 Weekly – $69 Lifetime), and integrate <strong>api.oxint.in</strong> with scoped keys.
+            </p>
+
+            <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" className="pine-submit-btn" onClick={jumpToSignup}>
+                Claim Free Account ({freeDailyLimit}/day)
+              </button>
+              <a
+                href="#landing-demo"
+                className="slate-btn"
+                style={{ textDecoration: "none", borderColor: "var(--mist)", color: "var(--mist)" }}
+              >
+                Interactive Live Preview ↓
+              </a>
+              <Link href="/pricing" className="slate-btn" style={{ textDecoration: "none" }}>
+                Plans &amp; API Pricing
+              </Link>
             </div>
+
+            <div className="landing-proof-strip">
+              {[
+                { val: `${freeDailyLimit} / day`, label: "Free Explorer tier" },
+                { val: "6 Tools", label: "PAN · IFSC · PIN · IP · DNS" },
+                { val: "3 / sec", label: "REST API v1 burst limit" },
+                { val: "Instant", label: "OxaPay Crypto + INR Vouchers" },
+              ].map((s) => (
+                <div key={s.label} className="landing-proof-tile">
+                  <strong className="font-mono" style={{ fontSize: "0.94rem", color: "var(--mist)" }}>
+                    {s.val}
+                  </strong>
+                  <span style={{ fontSize: "0.72rem", color: "rgba(255, 252, 245, 0.72)" }}>{s.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div
+            id="gate-access-card"
+            style={{
+              inlineSize: "100%",
+              maxInlineSize: cardWidth,
+              justifySelf: "center",
+            }}
+          >
+            <div
+              key={shakeTick > 0 ? `shake-${shakeTick}` : "gate-card"}
+              className={`paper-scope ivory-card${shakeTick > 0 ? " shake-once" : ""}`}
+              style={{
+                inlineSize: "100%",
+                padding: "clamp(1.25rem, 3.5vw, 1.8rem)",
+                color: "var(--slate)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.65rem", marginBlockEnd: "1rem", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                  <BrandMark tone="paper" size={28} />
+                  <h2 style={{ margin: 0, fontSize: "1.3rem", fontWeight: 500 }}>{BRAND.name} Access</h2>
+                </div>
 
             <div
               role="tablist"
@@ -433,7 +500,6 @@ export function PasscodeGate({
                       setPasscode(e.target.value);
                       if (conflictInfo) setConflictInfo(null);
                     }}
-                    autoFocus
                   />
                   <span className="input-actions">
                     {passcode && (
@@ -867,8 +933,16 @@ export function PasscodeGate({
               )}
             </div>
           )}
+            </div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      <LandingShowcase
+        freeDailyLimit={freeDailyLimit}
+        onStartFreeSignup={jumpToSignup}
+        onFocusSignIn={jumpToSignIn}
+      />
+    </div>
   );
 }

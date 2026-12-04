@@ -1729,3 +1729,97 @@ details[open] > *:not(summary) {
 .shake-once {
   animation: subtleShake 0.25s ease;
 }
+
+.landing-hero-band {
+  background:
+    radial-gradient(900px 420px at 14% -5%, rgba(169, 201, 213, 0.14), transparent 62%),
+    radial-gradient(640px 380px at 92% 10%, rgba(46, 68, 61, 0.35), transparent 60%),
+    #233440;
+  color: var(--ivory);
+  border-block-end: 1px solid var(--border-slate);
+  padding: clamp(1.5rem, 4vw, 3rem) max(1rem, 3%);
+}
+
+.landing-hero-grid {
+  max-inline-size: 1260px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.4rem, 3.5vw, 2.75rem);
+  align-items: center;
+}
+
+@media (min-width: 980px) {
+  .landing-hero-grid {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.92fr);
+  }
+}
+
+.landing-hero-grid > * {
+  min-inline-size: 0;
+}
+
+.landing-proof-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+@media (min-width: 640px) {
+  .landing-proof-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.landing-proof-tile {
+  padding: 0.68rem 0.78rem;
+  border-radius: 0.65rem;
+  background-color: rgba(255, 252, 245, 0.05);
+  border: 1px solid rgba(169, 201, 213, 0.2);
+  display: grid;
+  gap: 0.14rem;
+}
+
+.landing-feature-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: center;
+}
+
+.landing-demo-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+@media (min-width: 860px) {
+  .landing-feature-split {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
+  .landing-demo-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.9fr);
+  }
+}
+
+.landing-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 0.65rem;
+}
+
+.landing-stat-box {
+  padding: 0.7rem 0.82rem;
+  border-radius: 0.65rem;
+  background-color: var(--paper);
+  border: 1px solid var(--border-paper);
+  display: grid;
+  gap: 0.12rem;
+  font-size: 0.75rem;
+  color: var(--slate-muted);
+}
+
+.landing-stat-box strong {
+  font-size: 1.15rem;
+  color: var(--pine);
+}

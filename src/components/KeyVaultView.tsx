@@ -11,6 +11,7 @@ import {
 } from "@/lib/offers";
 import { ClientCheckupPanel, type CheckupData } from "./ClientCheckupPanel";
 import { CloseIcon, CopyIcon, LayersIcon, SearchIcon } from "./Icons";
+import { VoucherVaultPanel } from "./VoucherVaultPanel";
 
 interface VaultSessionInfo {
   sessionId: string;
@@ -1209,7 +1210,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
 
       {orders.length > 0 && (
         <div className="ivory-card" style={{ padding: "1.1rem 1.25rem", display: "grid", gap: "0.6rem" }}>
-          <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 500 }}>Recent OxaPay Orders ({orders.length})</h3>
+          <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 500 }}>Recent OxaPay &amp; Voucher Orders ({orders.length})</h3>
           <div className="table-scroll">
             <table className="ledger-table">
               <thead>
@@ -1232,6 +1233,8 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
           </div>
         </div>
       )}
+
+      <VoucherVaultPanel onNotify={onNotify} />
 
       {checkupData && (
         <div id="vault-checkup-panel">

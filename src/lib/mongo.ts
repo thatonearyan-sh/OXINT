@@ -28,6 +28,8 @@ async function ensureIndexes(db: Db): Promise<void> {
     db.collection("user_history").createIndex({ clientId: 1, createdAt: -1 }),
     db.collection("user_saved").createIndex({ ownerKeyId: 1, savedId: 1 }, { unique: true }),
     db.collection("user_saved").createIndex({ ownerKeyId: 1, updatedAt: -1 }),
+    db.collection("vouchers").createIndex({ codeDigest: 1 }, { unique: true }),
+    db.collection("vouchers").createIndex({ createdAt: -1 }),
   ]);
 }
 
