@@ -225,6 +225,23 @@ export async function incrementRateBucket(
   };
 }
 
+export async function readRateBucket(key: string, limit: number, windowMs: number) {
+  const now = Date.now();
+  const id = `rl:${key}:${Math.floor(now / windowMs)}`;
+  let count: number | null = null;
+  if (hasUpstashRedis()) {
+    const value = await runRedisCommand<string>(["GET", id]);
+    if (value !== null) count = Number(value);
+  }
+  if (count === null && hasMongoDb()) {
+    const db = await getMongoDb();
+    const row = await db?.collection<{ _id: string; count: number }>("rate_limits").findOne({ _id: id });
+    count = row?.count ?? null;
+  }
+  count ??= globalThis.__osintRateLimits?.get(key)?.timestamps.filter(ts => now - ts < windowMs).length ?? 0;
+  return { allowed: true, retryAfterSec: 0, remaining: Math.max(0, limit - count) };
+}
+
 /**
  * Enforce sliding/fixed-window rate limits per IP + bucket.
  */

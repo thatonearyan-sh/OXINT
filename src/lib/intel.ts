@@ -1,5 +1,5 @@
 import { isLikelyPan } from "./pan.ts";
-import type { NormalizedQueryResult, QueryMode } from "./types";
+import type { NormalizedQueryResult, QueryMode } from "./types.ts";
 
 export interface ExtractedEntity {
   value: string;

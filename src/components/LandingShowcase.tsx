@@ -81,19 +81,19 @@ const SAMPLE_PROFILES = [
 ] as const;
 
 const API_SNIPPETS: Record<"curl" | "python" | "node", string> = {
-  curl: `curl -X POST https://api.oxint.in/v1/search \\
+  curl: `curl -X POST https://oxint.vercel.app/api/v1/search \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: ox_live_your_scoped_key" \\
   -d '{"query":"example@gmail.com","limit":100,"mode":"smart"}'`,
   python: `import requests
 
 res = requests.post(
-    "https://api.oxint.in/v1/search",
+    "https://oxint.vercel.app/api/v1/search",
     headers={"x-api-key": "ox_live_your_scoped_key"},
     json={"query": "example@gmail.com", "limit": 100, "mode": "smart"},
 )
 print(res.json()["billing"], res.headers["x-ratelimit-remaining-second"])`,
-  node: `const res = await fetch("https://api.oxint.in/v1/search", {
+  node: `const res = await fetch("https://oxint.vercel.app/api/v1/search", {
   method: "POST",
   headers: {
     "Content-Type": "application/json",
@@ -106,12 +106,12 @@ const data = await res.json();`,
 
 const API_SAMPLE_JSON = `{
   "ok": true,
-  "query": "example@gmail.com",
-  "mode": "smart",
-  "totalDatabases": 4,
-  "totalResults": 19,
-  "billing": { "chargedUsd": 0.013333, "remainingUsd": 17.9867 },
-  "rateLimits": { "second": "2/3", "minute": "119/120", "day": "4499/4500" }
+  "requestId": "req_a1b2c3d4e5f6",
+  "count": 1,
+  "results": [{ "query": "sample@example.org", "totalResults": 0, "databases": [] }],
+  "totalCostUsd": 0.013333,
+  "billing": { "keyType": "metered", "chargedUsd": 0.013333, "remainingBalanceUsd": 17.986667 },
+  "rateLimit": { "remainingSecond": 2, "remainingMinute": 119, "remainingHour": 599, "remainingDay": 4499 }
 }`;
 
 export function LandingShowcase({

@@ -1,12 +1,12 @@
-import { getCachedResult, makeCacheKey, setCachedResult } from "./cache";
-import { clampLimit, formatQuery, normalizeLang, parseBatchInput } from "./query";
+import { getCachedResult, makeCacheKey, setCachedResult } from "./cache.ts";
+import { clampLimit, formatQuery, normalizeLang, parseBatchInput } from "./query.ts";
 import type {
   KeyMode,
   NormalizedDatabaseResult,
   NormalizedQueryResult,
   QueryMode,
   SearchApiResponse,
-} from "./types";
+} from "./types.ts";
 
 const UPSTREAM_URL = "https://leakosintapi.com/";
 

@@ -1,3 +1,4 @@
+import type { UsageEvent } from "./api-usage.ts";
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import { getClientIp } from "./auth.ts";
@@ -72,6 +73,7 @@ export function compactSearchResponseForDb(res: SearchApiResponse): SearchApiRes
 }
 
 export async function recordUserActivity(input: {
+  telemetry?: UsageEvent;
   req?: NextRequest;
   ownerKeyId: string;
   clientId: string;
@@ -97,7 +99,7 @@ export async function recordUserActivity(input: {
     const db = await getMongoDb();
     if (!db) return;
     const { ipHash, userAgentShort } = extractRequestMeta(input.req);
-    const id = `UH_${crypto.randomBytes(8).toString("hex")}`;
+    const id = input.telemetry?.requestId ?? `UH_${crypto.randomBytes(8).toString("hex")}`;
 
     let snapshot = input.responseSnapshot ?? null;
     if (snapshot && "results" in snapshot && Array.isArray((snapshot as SearchApiResponse).results)) {
@@ -105,6 +107,7 @@ export async function recordUserActivity(input: {
     }
 
     const doc: UserHistoryDoc = {
+      ...input.telemetry,
       _id: id,
       ownerKeyId: input.ownerKeyId || "global",
       clientId: input.clientId || "GLOBAL",

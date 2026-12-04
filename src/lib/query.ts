@@ -1,4 +1,4 @@
-import type { EstimateItem, QueryMode } from "./types";
+import type { EstimateItem, QueryMode } from "./types.ts";
 
 const DATE_RE = /^\d{1,4}[-./]\d{1,2}[-./]\d{1,4}$/;
 const PURE_NUM_RE = /^\d+$/;

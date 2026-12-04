@@ -1,9 +1,9 @@
 import { cookies } from "next/headers";
-import { getGlobalFreeDailyLimit, resolveSessionFromToken, type SessionContext } from "./access-control";
-import { isPasscodeRequired, SESSION_COOKIE_NAME } from "./auth";
-import { getTurnstileSiteKey } from "./captcha";
-import { getOxaPayMerchantKey } from "./oxapay";
-import type { KeyMode } from "./types";
+import { getGlobalFreeDailyLimit, resolveSessionFromToken, type SessionContext } from "./access-control.ts";
+import { isPasscodeRequired, SESSION_COOKIE_NAME } from "./auth.ts";
+import { getTurnstileSiteKey } from "./captcha.ts";
+import { getOxaPayMerchantKey } from "./oxapay.ts";
+import type { KeyMode } from "./types.ts";
 
 export interface SharedBootstrapProps {
   authRequired: boolean;

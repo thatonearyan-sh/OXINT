@@ -359,7 +359,7 @@ export function PasscodeGate({
                 maxInlineSize: "56ch",
               }}
             >
-              Start free with <strong>{freeDailyLimit} searches/day</strong>, scale to metered retail credits ($10 = ~750 searches) or predictable Daily Fair-Use Passes ($14 Weekly – $69 Lifetime), and integrate <strong>api.oxint.in</strong> with scoped keys.
+              Start free with <strong>{freeDailyLimit} searches/day</strong>, scale to metered retail credits ($10 = ~750 searches) or predictable Daily Fair-Use Passes ($14 Weekly – $69 Lifetime), and integrate <strong>oxint.vercel.app/api/v1</strong> with scoped keys.
             </p>
 
             <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>

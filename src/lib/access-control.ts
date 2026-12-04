@@ -1,3 +1,4 @@
+import type { ClientSession, Db } from "mongodb";
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import {
@@ -622,13 +623,14 @@ export async function refundDailyFreeQuota(keyId: string, units = 1): Promise<nu
 /** Atomically reserve & deduct retail USD credits (safe under parallel API/web calls). */
 export async function reserveKeyCredits(
   keyId: string,
-  amountUsd: number
+  amountUsd: number,
+  tx?: { db: Db; session: ClientSession }
 ): Promise<{ reserved: boolean; remainingCreditsUsd: number | null }> {
-  if (!hasMongoDb() || amountUsd <= 0) return { reserved: true, remainingCreditsUsd: null };
-  const db = await getMongoDb();
+  if ((!tx && !hasMongoDb()) || amountUsd <= 0) return { reserved: true, remainingCreditsUsd: null };
+  const db = tx?.db ?? await getMongoDb();
   if (!db) return { reserved: false, remainingCreditsUsd: 0 };
 
-  const existing = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: keyId });
+  const existing = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: keyId }, { session: tx?.session });
   if (!existing || !existing.active) return { reserved: false, remainingCreditsUsd: 0 };
   if (existing.creditsUsd === null) return { reserved: true, remainingCreditsUsd: null };
 
@@ -637,7 +639,7 @@ export async function reserveKeyCredits(
       _id: keyId,
       active: true,
       creditsUsd: { $ne: null },
-      $expr: { $gte: [{ $add: ["$creditsUsd", 1e-6] }, amountUsd] },
+      $expr: { $gte: [tx ? { $round: ["$creditsUsd", 6] } : { $add: ["$creditsUsd", 1e-6] }, amountUsd] },
     },
     [
       {
@@ -648,7 +650,7 @@ export async function reserveKeyCredits(
         },
       },
     ],
-    { returnDocument: "after" }
+    { returnDocument: "after", session: tx?.session }
   );
 
   if (!updated) {
@@ -657,9 +659,9 @@ export async function reserveKeyCredits(
   return { reserved: true, remainingCreditsUsd: updated.creditsUsd ?? 0 };
 }
 
-export async function refundKeyCredits(keyId: string, amountUsd: number): Promise<number | null> {
-  if (!hasMongoDb() || amountUsd <= 0) return null;
-  const db = await getMongoDb();
+export async function refundKeyCredits(keyId: string, amountUsd: number, tx?: { db: Db; session: ClientSession }): Promise<number | null> {
+  if ((!tx && !hasMongoDb()) || amountUsd <= 0) return null;
+  const db = tx?.db ?? await getMongoDb();
   if (!db) return null;
   const updated = await db.collection<AccessKeyDoc>("access_keys").findOneAndUpdate(
     { _id: keyId, creditsUsd: { $ne: null } },
@@ -670,7 +672,7 @@ export async function refundKeyCredits(keyId: string, amountUsd: number): Promis
         },
       },
     ],
-    { returnDocument: "after" }
+    { returnDocument: "after", session: tx?.session }
   );
   return typeof updated?.creditsUsd === "number" ? updated.creditsUsd : null;
 }

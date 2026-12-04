@@ -1,7 +1,10 @@
+import type { KeyPolicy } from "./api-policy.ts";
+import { ApiError } from "./api-http.ts";
+import { sealSecret } from "./sealed-secret.ts";
 import crypto from "node:crypto";
 import type { NextRequest } from "next/server";
 import type { AccessKeyDoc } from "./access-control.ts";
-import { getSigningSecret, incrementRateBucket } from "./auth.ts";
+import { getSigningSecret, incrementRateBucket, readRateBucket } from "./auth.ts";
 import { getMongoDb } from "./mongo.ts";
 import {
   ALL_OFFER_IDS,
@@ -14,7 +17,13 @@ import {
 
 export type ApiKeyType = "metered" | "unlimited";
 
-export interface ApiKeyDoc {
+export interface ApiKeyDoc extends KeyPolicy {
+  webhookUrl?: string | null;
+  webhookSecret?: string | null;
+  webhookVersion?: string;
+  purchasedScopes?: OfferId[];
+  spendMonth?: string;
+  spendMicros?: number;
   _id: string;
   ownerKeyId: string;
   clientId: string;
@@ -32,7 +41,9 @@ export interface ApiKeyDoc {
   createdAt: Date;
 }
 
-export interface ApiKeyPublicInfo {
+export interface ApiKeyPublicInfo extends KeyPolicy {
+  editableOffers?: OfferId[];
+  webhookUrl?: string | null;
   id: string;
   ownerKeyId: string;
   clientId: string;
@@ -78,6 +89,11 @@ export function makeApiKeyPreview(rawSecret: string): string {
 export function sanitizeApiKeyDoc(doc: ApiKeyDoc): ApiKeyPublicInfo {
   return {
     id: doc._id,
+    ...(doc.keyType === "unlimited" ? { editableOffers: doc.purchasedScopes ?? doc.allowedOffers } : {}),
+    allowedIps: doc.allowedIps ?? [],
+    allowedOrigins: doc.allowedOrigins ?? [],
+    monthlySpendLimitUsd: doc.monthlySpendLimitUsd ?? null,
+    webhookUrl: doc.webhookUrl ?? null,
     ownerKeyId: doc.ownerKeyId,
     clientId: doc.clientId,
     name: doc.name,
@@ -95,12 +111,20 @@ export function sanitizeApiKeyDoc(doc: ApiKeyDoc): ApiKeyPublicInfo {
 }
 
 /** Enforce 4-window API rate limits (3/s, 120/m, 600/h, 4500/24h) across distributed storage. */
-export async function enforceApiKeyRateLimits(apiKeyId: string): Promise<ApiRateLimitOutcome> {
+export function getCurrentRateRemaining(apiKeyId: string) {
+  return apiRateWindows(apiKeyId, readRateBucket);
+}
+
+export function enforceApiKeyRateLimits(apiKeyId: string) {
+  return apiRateWindows(apiKeyId, incrementRateBucket);
+}
+
+async function apiRateWindows(apiKeyId: string, read: typeof incrementRateBucket): Promise<ApiRateLimitOutcome> {
   const [secRes, minRes, hourRes, dayRes] = await Promise.all([
-    incrementRateBucket(`ak:${apiKeyId}:1s`, API_RATE_LIMIT_WINDOWS.perSecond, 1_000),
-    incrementRateBucket(`ak:${apiKeyId}:1m`, API_RATE_LIMIT_WINDOWS.perMinute, 60_000),
-    incrementRateBucket(`ak:${apiKeyId}:1h`, API_RATE_LIMIT_WINDOWS.perHour, 3_600_000),
-    incrementRateBucket(`ak:${apiKeyId}:24h`, API_RATE_LIMIT_WINDOWS.perDay, 86_400_000),
+    read(`ak:${apiKeyId}:1s`, API_RATE_LIMIT_WINDOWS.perSecond, 1_000),
+    read(`ak:${apiKeyId}:1m`, API_RATE_LIMIT_WINDOWS.perMinute, 60_000),
+    read(`ak:${apiKeyId}:1h`, API_RATE_LIMIT_WINDOWS.perHour, 3_600_000),
+    read(`ak:${apiKeyId}:24h`, API_RATE_LIMIT_WINDOWS.perDay, 86_400_000),
   ]);
 
   let failedWindow: ApiRateLimitOutcome["failedWindow"];
@@ -224,6 +248,7 @@ export async function mintApiKey(input: {
     keyType: input.keyType,
     allowedOffers: offers.length > 0 ? offers : [...ALL_OFFER_IDS],
     active: true,
+    ...(input.keyType === "unlimited" ? { purchasedScopes: offers } : {}),
     planDurationId: input.planDurationId ?? null,
     expiresAt: input.expiresAt ?? null,
     totalRequests: 0,
@@ -249,7 +274,7 @@ export async function mintApiKey(input: {
 
 export async function listApiKeysForOwner(ownerKeyId?: string): Promise<ApiKeyPublicInfo[]> {
   const db = await getMongoDb();
-  if (!db) return [];
+  if (!db) throw new ApiError(503, "SERVICE_UNAVAILABLE", "Could not load API keys.");
   const filter = ownerKeyId ? { ownerKeyId } : {};
   const docs = await db.collection<ApiKeyDoc>("api_keys").find(filter).sort({ createdAt: -1 }).limit(200).toArray();
   return docs.map(sanitizeApiKeyDoc);
@@ -261,7 +286,7 @@ export async function authenticateDeveloperApiKey(req: NextRequest): Promise<
       apiKey: ApiKeyDoc;
       ownerDoc: AccessKeyDoc | null;
     }
-  | { ok: false; status: number; code: string; error: string }
+  | { ok: false; status: number; code: string; error: string; apiKey?: ApiKeyDoc }
 > {
   const authHeader = req.headers.get("authorization") || "";
   const headerKey = req.headers.get("x-api-key") || "";
@@ -279,7 +304,7 @@ export async function authenticateDeveloperApiKey(req: NextRequest): Promise<
 
   const db = await getMongoDb();
   if (!db) {
-    return { ok: false, status: 503, code: "DB_UNAVAILABLE", error: "Database unavailable." };
+    return { ok: false, status: 503, code: "SERVICE_UNAVAILABLE", error: "OXINT API is temporarily unavailable." };
   }
 
   const doc = await db.collection<ApiKeyDoc>("api_keys").findOne({ keyDigest: digestApiKey(rawKey) });
@@ -293,11 +318,12 @@ export async function authenticateDeveloperApiKey(req: NextRequest): Promise<
   let ownerDoc: AccessKeyDoc | null = null;
   if (doc.ownerKeyId !== "root" && doc.ownerKeyId !== "global") {
     ownerDoc = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: doc.ownerKeyId });
-    if (!ownerDoc || !ownerDoc.active) {
+    if (!ownerDoc || !ownerDoc.active || (ownerDoc.expiresAt && ownerDoc.expiresAt.getTime() <= Date.now())) {
       return {
         ok: false,
         status: 403,
         code: "ACCOUNT_SUSPENDED",
+        apiKey: doc,
         error: "Parent account is inactive or suspended.",
       };
     }
@@ -314,14 +340,31 @@ export async function updateApiKeyRecord(input: {
   allowedOffers?: OfferId[];
   expiresAt?: Date | null;
   rotateSecret?: boolean;
-}): Promise<{ apiKey: ApiKeyPublicInfo; rotatedSecret?: string }> {
+  policy?: KeyPolicy;
+  webhookUrl?: string | null;
+  rotateWebhookSecret?: boolean;
+}): Promise<{ apiKey: ApiKeyPublicInfo; rotatedSecret?: string; webhookSigningSecret?: string }> {
   const db = await getMongoDb();
   if (!db) throw new Error("Database unavailable.");
 
   const filter: Record<string, unknown> = { _id: input.apiKeyId };
   if (input.ownerKeyId) filter.ownerKeyId = input.ownerKeyId;
 
-  const $set: Partial<ApiKeyDoc> = {};
+  const current = await db.collection<ApiKeyDoc>("api_keys").findOne(filter);
+  if (!current) throw new ApiError(404, "KEY_NOT_FOUND", "API key not found.");
+  const $set: Partial<ApiKeyDoc> = { ...input.policy };
+  let webhookSigningSecret: string | undefined;
+  if (input.webhookUrl !== undefined || input.rotateWebhookSecret) {
+    const url = input.webhookUrl === undefined ? current.webhookUrl : input.webhookUrl;
+    if (input.rotateWebhookSecret && !url) throw new ApiError(400, "BAD_REQUEST", "Configure a webhook URL first.");
+    if (url !== current.webhookUrl || input.rotateWebhookSecret) {
+      filter.webhookVersion = current.webhookVersion ?? { $exists: false };
+      $set.webhookUrl = url ?? null;
+      $set.webhookVersion = crypto.randomUUID();
+      webhookSigningSecret = url ? crypto.randomBytes(32).toString("base64url") : undefined;
+      $set.webhookSecret = webhookSigningSecret ? sealSecret(webhookSigningSecret, "webhook:" + current._id) : null;
+    }
+  }
   if (typeof input.name === "string" && input.name.trim()) {
     $set.name = input.name.trim().slice(0, 60);
   }
@@ -329,6 +372,11 @@ export async function updateApiKeyRecord(input: {
   if (input.allowedOffers) {
     const clean = sanitizeOffers(input.allowedOffers);
     if (clean.length === 0) throw new Error("At least one offer must remain enabled.");
+    if (current.keyType === "unlimited") {
+      const ceiling = current.purchasedScopes ?? current.allowedOffers;
+      if (clean.some(id => !ceiling.includes(id))) throw new ApiError(403, "FORBIDDEN_API_SCOPE", "A selected service is outside this subscription.");
+      $set.purchasedScopes = ceiling;
+    }
     $set.allowedOffers = clean;
   }
   if (input.expiresAt !== undefined) $set.expiresAt = input.expiresAt;
@@ -343,8 +391,8 @@ export async function updateApiKeyRecord(input: {
   const updated = await db
     .collection<ApiKeyDoc>("api_keys")
     .findOneAndUpdate(filter, { $set }, { returnDocument: "after" });
-  if (!updated) throw new Error("API key not found.");
-  return { apiKey: sanitizeApiKeyDoc(updated), ...(rotatedSecret ? { rotatedSecret } : {}) };
+  if (!updated) throw new ApiError(409, "KEY_CHANGED", "Key settings changed. Refresh and try again.");
+  return { apiKey: sanitizeApiKeyDoc(updated), ...(rotatedSecret ? { rotatedSecret } : {}), ...(webhookSigningSecret ? { webhookSigningSecret } : {}) };
 }
 
 export async function deleteApiKeyRecord(apiKeyId: string, ownerKeyId?: string): Promise<boolean> {

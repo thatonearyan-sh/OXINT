@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ALL_OFFER_IDS,
@@ -14,7 +14,14 @@ import {
 } from "@/lib/offers";
 import { CloseIcon, CopyIcon, LayersIcon, SearchIcon } from "./Icons";
 
+import { ApiKeyControls } from "./ApiKeyControls";
+import "./developer-api.css";
+
 interface ApiKeyItem {
+  allowedIps?: string[];
+  allowedOrigins?: string[];
+  monthlySpendLimitUsd?: number | null;
+  webhookUrl?: string | null;
   id: string;
   name: string;
   keyPreview: string;
@@ -46,6 +53,8 @@ export function ApiPortalView({
   freeApiKeySlots,
   allowedOffers,
 }: ApiPortalViewProps) {
+  const locked = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [slotsLeft, setSlotsLeft] = useState(freeApiKeySlots);
   const [loading, setLoading] = useState(authenticated);
@@ -141,14 +150,14 @@ export function ApiPortalView({
     }
   }
 
-  async function handlePatchKey(apiKeyId: string, body: Record<string, unknown>, msg: string) {
+  async function patchKey(apiKeyId: string, body: Record<string, unknown>, msg: string) {
     setErrorMsg(null);
     const res = await fetch("/api/keys", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ apiKeyId, ...body }),
     });
-    const data = (await res.json()) as { ok?: boolean; error?: string; rotatedSecret?: string; apiKey?: ApiKeyItem };
+    const data = (await res.json()) as { ok?: boolean; error?: string; rotatedSecret?: string; webhookSigningSecret?: string; apiKey?: ApiKeyItem };
     if (!res.ok || !data.ok) {
       setErrorMsg(data.error || "Key update failed.");
       return;
@@ -156,11 +165,12 @@ export function ApiPortalView({
     if (data.rotatedSecret) {
       setRevealedSecret({ name: data.apiKey?.name || "Rotated Key", secret: data.rotatedSecret });
     }
+    if (data.webhookSigningSecret) setRevealedSecret({ name: "Webhook signing secret", secret: data.webhookSigningSecret });
     setNotice(msg);
     await loadKeys();
   }
 
-  async function handleDeleteKey(apiKeyId: string) {
+  async function deleteKey(apiKeyId: string) {
     setErrorMsg(null);
     const res = await fetch("/api/keys", {
       method: "DELETE",
@@ -175,9 +185,19 @@ export function ApiPortalView({
     await loadKeys();
   }
 
+  async function mutate(work: () => Promise<void>) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setNotice(null);
+    setErrorMsg(null);
+    try { await work(); } catch { setErrorMsg("Could not update the key. Check your connection and refresh."); }
+    finally { locked.current = false; setBusy(false); }
+  }
+
   return (
-    <section className="paper-scope" style={{ padding: "2.25rem max(1rem, 3%) 4rem" }}>
-      <div style={{ maxInlineSize: "1260px", marginInline: "auto", display: "grid", gap: "1.65rem" }}>
+    <section className="paper-scope developer-api" style={{ padding: "2.25rem max(1rem, 3%) 4rem" }}>
+      <div style={{ gridTemplateColumns: "minmax(0,1fr)", maxInlineSize: "1260px", marginInline: "auto", display: "grid", gap: "1.65rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
@@ -241,7 +261,7 @@ export function ApiPortalView({
             )}
 
             {notice && (
-              <div className="ivory-card" style={{ padding: "0.8rem 1.1rem", borderColor: "var(--pine)", color: "var(--pine)", fontWeight: 600, fontSize: "0.86rem" }}>
+              <div role="status" className="ivory-card" style={{ padding: "0.8rem 1.1rem", borderColor: "var(--pine)", color: "var(--pine)", fontWeight: 600, fontSize: "0.86rem" }}>
                 {notice}
               </div>
             )}
@@ -250,9 +270,9 @@ export function ApiPortalView({
               <div className="slate-scope" style={{ backgroundColor: "var(--slate)", color: "var(--ivory)", padding: "1.2rem 1.35rem", borderRadius: "0.85rem", border: "1px solid var(--mist)", display: "grid", gap: "0.55rem" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.6rem" }}>
                   <span className="font-mono" style={{ fontSize: "0.72rem", color: "var(--mist)", textTransform: "uppercase" }}>
-                    SAVE YOUR API SECRET ({revealedSecret.name}) — SHOWN ONCE
+                    SAVE YOUR SECRET ({revealedSecret.name}) — SHOWN ONCE
                   </span>
-                  <button type="button" className="slate-btn" style={{ padding: "0.2rem 0.45rem" }} onClick={() => setRevealedSecret(null)}>
+                  <button type="button" aria-label="Hide secret" className="slate-btn" style={{ padding: "0.2rem 0.45rem" }} onClick={() => setRevealedSecret(null)}>
                     <CloseIcon width={13} height={13} />
                   </button>
                 </div>
@@ -263,14 +283,14 @@ export function ApiPortalView({
                   type="button"
                   className="slate-btn"
                   style={{ justifySelf: "start" }}
-                  onClick={() => {
-                    navigator.clipboard?.writeText(revealedSecret.secret);
+                  onClick={async () => {
+                    try { await navigator.clipboard.writeText(revealedSecret.secret); } catch { setErrorMsg("Select the secret to copy it."); return; }
                     setCopiedSecret(true);
                     setTimeout(() => setCopiedSecret(false), 1400);
                   }}
                 >
                   <CopyIcon width={14} height={14} />
-                  <span>{copiedSecret ? "Copied ✓" : "Copy API Key"}</span>
+                  <span>{copiedSecret ? "Copied ✓" : "Copy secret"}</span>
                 </button>
               </div>
             )}
@@ -288,11 +308,11 @@ export function ApiPortalView({
                 </div>
 
                 <div>
-                  <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, marginBlockEnd: "0.28rem" }}>Key Name</label>
+                  <label htmlFor="api-key-name" style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, marginBlockEnd: "0.28rem" }}>Key Name</label>
                   <input
                     type="text"
                     className="ivory-input"
-                    placeholder="e.g. Telegram Reseller Bot"
+                    id="api-key-name" placeholder="e.g. Reporting service"
                     value={keyName}
                     onChange={(e) => setKeyName(e.target.value)}
                   />
@@ -468,16 +488,17 @@ export function ApiPortalView({
                       </div>
 
                       <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} onClick={() => void handlePatchKey(k.id, { rotateSecret: true }, "API secret rotated")}>
+                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} disabled={busy} onClick={() => { if (window.confirm("Rotate this API key? Its current secret will stop working.")) void mutate(() => patchKey(k.id, { rotateSecret: true }, "API secret rotated.")); }}>
                           Rotate
                         </button>
-                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} onClick={() => void handlePatchKey(k.id, { active: !k.active }, k.active ? "Key paused" : "Key resumed")}>
+                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} disabled={busy} onClick={() => { if (!k.active || window.confirm("Pause API access for this key?")) void mutate(() => patchKey(k.id, { active: !k.active }, k.active ? "Key paused." : "Key resumed.")); }}>
                           {k.active ? "Pause" : "Resume"}
                         </button>
-                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} onClick={() => void handleDeleteKey(k.id)}>
+                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} disabled={busy} onClick={() => { if (window.confirm("Permanently revoke this API key? This cannot be undone.")) void mutate(() => deleteKey(k.id)); }}>
                           Revoke
                         </button>
                       </div>
+                      <ApiKeyControls key={JSON.stringify([k.allowedOffers,k.allowedIps,k.allowedOrigins,k.monthlySpendLimitUsd,k.webhookUrl])} item={k} entitled={accountOfferSet} busy={busy} save={(patch,msg) => mutate(() => patchKey(k.id, patch, msg))}/>
                     </article>
                   ))}
                 </div>

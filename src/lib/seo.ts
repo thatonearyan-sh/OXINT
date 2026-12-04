@@ -19,8 +19,8 @@ export const CONTACT = {
   billing: "billing@oxint.in",
   telegramLabel: "t.me/thatonearyan",
   telegramUrl: "https://t.me/thatonearyan",
-  apiBaseUrl: "https://api.oxint.in",
-  docsUrl: "https://docs.oxint.in",
+  apiBaseUrl: "https://oxint.vercel.app/api",
+  docsUrl: "https://oxint.vercel.app/api-docs",
 } as const;
 
 export interface FaqItem {
@@ -165,7 +165,7 @@ export const SEO_TOOL_PAGES: SeoToolLandingSpec[] = [
       {
         question: "Can I validate multiple PANs at once?",
         answer:
-          "Yes — switch to Batch mode inside PAN Decoder or send an array of up to 50 strings to POST https://api.oxint.in/v1/tools.",
+          "Yes — switch to Batch mode inside PAN Decoder or send an array of up to 50 strings to POST https://oxint.vercel.app/api/v1/tools.",
       },
     ],
   },
@@ -182,7 +182,7 @@ export const SEO_TOOL_PAGES: SeoToolLandingSpec[] = [
     highlights: [
       "Cached lookups backed by RBI bank branch records",
       "Shows NEFT, RTGS, IMPS, UPI flags and MICR code cleanly",
-      "Available via API at POST https://api.oxint.in/v1/enrich",
+      "Available via API at POST https://oxint.vercel.app/api/v1/enrich",
     ],
     faqs: [
       {
@@ -205,7 +205,7 @@ export const SEO_TOOL_PAGES: SeoToolLandingSpec[] = [
     highlights: [
       "Lists all Branch Offices (BO) and Sub Offices (SO) under a pincode",
       "Displays delivery status, division, and postal circle",
-      "Supports automated lookups via POST https://api.oxint.in/v1/enrich",
+      "Supports automated lookups via POST https://oxint.vercel.app/api/v1/enrich",
     ],
     faqs: [
       {
@@ -234,7 +234,7 @@ export const SEO_TOOL_PAGES: SeoToolLandingSpec[] = [
       {
         question: "Can I run IP lookups via API?",
         answer:
-          "Yes — send POST https://api.oxint.in/v1/enrich with { type: 'ip', value: '8.8.8.8' } up to 3 req/s and 4,500 req/day.",
+          "Yes — send POST https://oxint.vercel.app/api/v1/enrich with { type: 'ip', value: '8.8.8.8' } up to 3 req/s and 4,500 req/day.",
       },
     ],
   },
@@ -251,7 +251,7 @@ export const SEO_TOOL_PAGES: SeoToolLandingSpec[] = [
     highlights: [
       "Fetches live A, AAAA, MX, NS, TXT records alongside RDAP registration dates",
       "Spot active mail setups (Google Workspace, Microsoft 365, Zoho) and SPF/DMARC records",
-      "Automatable via POST https://api.oxint.in/v1/enrich { type: 'domain' }",
+      "Automatable via POST https://oxint.vercel.app/api/v1/enrich { type: 'domain' }",
     ],
     faqs: [
       {
@@ -274,7 +274,7 @@ export const SEO_TOOL_PAGES: SeoToolLandingSpec[] = [
     highlights: [
       "Clean Country → State → City filter dropdowns with valid postal formatting",
       "One-click Copy JSON or formatted address copy",
-      "Scriptable via POST https://api.oxint.in/v1/tools { action: 'address' }",
+      "Scriptable via POST https://oxint.vercel.app/api/v1/tools { action: 'address' }",
     ],
     faqs: [
       {

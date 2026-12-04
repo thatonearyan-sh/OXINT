@@ -69,7 +69,7 @@ export function StatusPageView({ initialHealth }: { initialHealth: HealthState |
             : "Instant on-screen voucher + support desk recovery",
         },
         {
-          name: "Developer REST API (api.oxint.in)",
+          name: "Developer REST API (/api/v1)",
           ok: true,
           detail: `${health.apiRateLimits.perSecond}/s · ${health.apiRateLimits.perMinute}/m · ${health.apiRateLimits.perHour}/h · ${health.apiRateLimits.perDay.toLocaleString()}/24h`,
         },

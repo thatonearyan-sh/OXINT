@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
   title: "System Status, API Latency & Settlement Health",
   description:
-    "Live uptime monitor for OXINT search engine, API latency, automated settlement gateway, and api.oxint.in rate windows.",
+    "Live uptime monitor for OXINT search engine, API latency, automated settlement gateway, and /api/v1 rate windows.",
   path: "/status",
 });
 

@@ -1,0 +1,25 @@
+.developer-api { padding: 2.25rem max(1rem, 3%) 4rem; color: var(--slate); overflow-wrap: anywhere; }
+.dev-wrap { max-width: 1200px; margin-inline: auto; display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.dev-card, .dev-fields { display: grid; gap: .85rem; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.dev-card { padding: clamp(1rem, 3vw, 1.5rem); }
+.developer-api h1, .dev-card h2, .dev-card p { margin: 0; }
+.developer-api p { line-height: 1.6; }
+.dev-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .5rem; }
+.dev-detail { border-top: 1px solid var(--border-paper); min-width: 0; }
+.dev-detail summary { padding-block: .8rem; cursor: pointer; font-weight: 600; }
+.dev-fields label { display: grid; gap: .35rem; font-weight: 600; }
+.dev-fields :is(input:not([type=checkbox]), textarea, select) { width: 100%; box-sizing: border-box; min-width: 0; padding: .6rem; background: var(--ivory); color: var(--slate); border: 1px solid var(--slate-muted); border-radius: .4rem; font: inherit; }
+.dev-fields textarea, .developer-api pre { font-family: monospace; }
+.dev-fields textarea { resize: vertical; }
+.developer-api pre { margin: .4rem 0; padding: .9rem; background: var(--slate); color: var(--ivory); overflow: auto; max-width: 100%; max-height: 32rem; border-radius: .5rem; }
+.developer-api :is(button, summary, select, .paper-btn, .pine-submit-btn) { min-height: 44px; }
+.developer-api :focus-visible { outline: 3px solid var(--pine); outline-offset: 2px; }
+.dev-key-controls { flex-basis: 100%; min-width: 0; }
+.dev-fields fieldset { min-width: 0; margin: 0; padding: .65rem; }
+.dev-fields .dev-scopes { display: flex; gap: .65rem; flex-wrap: wrap; }
+.dev-scopes label { display: flex; align-items: center; gap: .35rem; min-height: 44px; }
+.dev-metrics { display: flex; flex-wrap: wrap; gap: 1rem; }
+.dev-metrics dt { font-size: .8rem; }
+.dev-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
+.dev-key-controls ul { padding-inline-start: 1.1rem; }
+@media(max-width: 500px) { .developer-api .dev-card { padding: 1rem; } .dev-key-controls pre { white-space: pre-wrap; } }

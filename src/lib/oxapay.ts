@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { createAccessKeyRecord, type AccessKeyDoc } from "./access-control.ts";
 import { mintApiKey } from "./api-keys.ts";
-import { getSigningSecret } from "./auth.ts";
+import { openSecret, sealSecret } from "./sealed-secret.ts";
 import { hasResendConfigured, sendOrderReceiptEmail } from "./email.ts";
 import { getMongoDb } from "./mongo.ts";
 import {
@@ -57,31 +57,12 @@ export function hashClaimToken(token: string): string {
   return crypto.createHash("sha256").update(`oxint-claim:${token}`).digest("hex");
 }
 
-function getAesKey(): Buffer {
-  return crypto.createHash("sha256").update(`oxint-order-aes:${getSigningSecret()}`).digest();
-}
-
 export function encryptOrderPasscode(plain: string): string {
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", getAesKey(), iv);
-  const enc = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return `${iv.toString("base64url")}.${tag.toString("base64url")}.${enc.toString("base64url")}`;
+  return sealSecret(plain, "oxint-order-aes");
 }
 
 export function decryptOrderPasscode(payload: string): string | null {
-  const parts = payload.split(".");
-  if (parts.length !== 3) return null;
-  try {
-    const iv = Buffer.from(parts[0], "base64url");
-    const tag = Buffer.from(parts[1], "base64url");
-    const data = Buffer.from(parts[2], "base64url");
-    const decipher = crypto.createDecipheriv("aes-256-gcm", getAesKey(), iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
-  } catch {
-    return null;
-  }
+  return openSecret(payload, "oxint-order-aes");
 }
 
 export function verifyOxaPayHmac(rawBody: string, hmacHeader: string | null | undefined, merchantKey: string): boolean {

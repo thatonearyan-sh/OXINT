@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
   title: "REST API v1 Documentation — Endpoints, Rate Limits & SDK Snippets",
   description:
-    "Complete OXINT REST API v1 documentation (api.oxint.in). Authenticate ox_live_ keys, inspect 3/s · 120/m · 600/h · 4,500/24h limits, and integrate curl, Python, Node.js, or PHP.",
+    "Complete OXINT REST API v1 documentation at oxint.vercel.app/api/v1. Authenticate ox_live_ keys, inspect 3/s · 120/m · 600/h · 4,500/24h limits, and integrate cURL, Python, Node.js, Go or PHP.",
   path: "/api-docs",
   keywords: ["OXINT API docs", "api.oxint.in", "OSINT REST API documentation", "breach search API"],
 });

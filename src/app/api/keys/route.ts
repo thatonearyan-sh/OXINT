@@ -6,13 +6,16 @@ import {
   mintApiKey,
   updateApiKeyRecord,
 } from "@/lib/api-keys";
+import { ApiError, invalid, jsonObject, publicFailure } from "@/lib/api-http";
+import { parsePolicy } from "@/lib/api-policy";
+import { webhookTarget } from "@/lib/api-webhooks";
 import { sendApiKeyAlertEmail } from "@/lib/email";
 import { ALL_OFFER_IDS, API_RATE_LIMIT_WINDOWS, METERED_API_KEY_FEE_USD, sanitizeOffers, type OfferId } from "@/lib/offers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
+async function handleGET(req: NextRequest) {
   const ctx = await resolveSessionFromRequest(req);
   if (!ctx.authenticated) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -34,7 +37,7 @@ export async function GET(req: NextRequest) {
   );
 }
 
-export async function POST(req: NextRequest) {
+async function handlePOST(req: NextRequest) {
   const ctx = await resolveSessionFromRequest(req);
   if (!ctx.authenticated) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -48,7 +51,7 @@ export async function POST(req: NextRequest) {
     durationDays?: number;
   };
   try {
-    body = await req.json();
+    body = await jsonObject(req);
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid JSON." }, { status: 400 });
   }
@@ -119,11 +122,11 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Could not mint API key.";
     const status = /costs \$1\.00/i.test(message) ? 402 : 400;
-    return NextResponse.json({ ok: false, error: message }, { status, headers: { "Cache-Control": "no-store" } });
+    throw new ApiError(status === 402 ? 402 : 503, status === 402 ? "INSUFFICIENT_CREDITS" : "KEY_CREATION_FAILED", status === 402 ? "Add funds to cover the API key creation fee." : "Could not create API key.");
   }
 }
 
-export async function PATCH(req: NextRequest) {
+async function handlePATCH(req: NextRequest) {
   const ctx = await resolveSessionFromRequest(req);
   if (!ctx.authenticated) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -136,24 +139,32 @@ export async function PATCH(req: NextRequest) {
     allowedOffers?: unknown;
     rotateSecret?: boolean;
     expiresAt?: string | null;
+    webhookUrl?: unknown;
+    rotateWebhookSecret?: unknown;
   };
   try {
-    body = await req.json();
+    body = await jsonObject(req);
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid JSON." }, { status: 400 });
   }
 
-  if (!body.apiKeyId) {
+  if (typeof body.apiKeyId !== "string" || !body.apiKeyId) {
     return NextResponse.json({ ok: false, error: "apiKeyId required." }, { status: 400 });
   }
 
+  const policy = parsePolicy(body);
+  if (body.rotateWebhookSecret !== undefined && typeof body.rotateWebhookSecret !== "boolean") invalid("Invalid secret rotation option.");
+  if (body.rotateSecret !== undefined && typeof body.rotateSecret !== "boolean") invalid("Invalid secret rotation option.");
+  if (body.expiresAt && !Number.isFinite(Date.parse(body.expiresAt))) invalid("Invalid expiry date.");
+  if (body.allowedOffers !== undefined && !Array.isArray(body.allowedOffers)) invalid("Choose a list of services.");
   let nextOffers: OfferId[] | undefined;
   if (Array.isArray(body.allowedOffers)) {
     nextOffers = sanitizeOffers(body.allowedOffers);
     if (ctx.role === "key") {
       const accountSet = new Set(ctx.allowedOffers);
-      nextOffers = nextOffers.filter((id) => accountSet.has(id));
+      if (nextOffers.some(id => !accountSet.has(id))) throw new ApiError(403, "FORBIDDEN_ACCOUNT_SCOPE", "Select services unlocked on your account.");
     }
+    if (body.allowedOffers.some(id => !nextOffers!.includes(id))) invalid("Unknown service scope.");
     if (nextOffers.length === 0) {
       return NextResponse.json({ ok: false, error: "Select at least one valid unlocked service." }, { status: 400 });
     }
@@ -162,6 +173,9 @@ export async function PATCH(req: NextRequest) {
   try {
     const updated = await updateApiKeyRecord({
       apiKeyId: body.apiKeyId,
+      policy,
+      ...(body.webhookUrl !== undefined ? { webhookUrl: body.webhookUrl === null ? null : (await webhookTarget(body.webhookUrl)).url.href } : {}),
+      rotateWebhookSecret: body.rotateWebhookSecret === true,
       ...(ctx.role !== "root" ? { ownerKeyId: ctx.keyId || "global" } : {}),
       ...(typeof body.name === "string" ? { name: body.name } : {}),
       ...(typeof body.active === "boolean" ? { active: body.active } : {}),
@@ -188,14 +202,11 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({ ok: true, ...updated }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Update failed." },
-      { status: 400 }
-    );
+    throw err;
   }
 }
 
-export async function DELETE(req: NextRequest) {
+async function handleDELETE(req: NextRequest) {
   const ctx = await resolveSessionFromRequest(req);
   if (!ctx.authenticated) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -203,12 +214,12 @@ export async function DELETE(req: NextRequest) {
 
   let body: { apiKeyId?: string };
   try {
-    body = await req.json();
+    body = await jsonObject(req);
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid JSON." }, { status: 400 });
   }
 
-  if (!body.apiKeyId) {
+  if (typeof body.apiKeyId !== "string" || !body.apiKeyId) {
     return NextResponse.json({ ok: false, error: "apiKeyId required." }, { status: 400 });
   }
 
@@ -221,3 +232,21 @@ export async function DELETE(req: NextRequest) {
   }
   return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }
+
+function privateRoute(handle: (req: NextRequest) => Promise<Response>) {
+  return async (req: NextRequest) => {
+    try {
+      const response = await handle(req);
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    } catch (err) {
+      const failure = publicFailure(err);
+      return Response.json(failure.body, { status: failure.status, headers: { "Cache-Control": "private, no-store" } });
+    }
+  };
+}
+
+export const GET = privateRoute(handleGET);
+export const POST = privateRoute(handlePOST);
+export const PATCH = privateRoute(handlePATCH);
+export const DELETE = privateRoute(handleDELETE);

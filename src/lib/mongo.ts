@@ -10,6 +10,15 @@ export function hasMongoDb(): boolean {
 }
 
 async function ensureIndexes(db: Db): Promise<void> {
+  await Promise.all([
+    db.collection("api_idempotency").createIndex({ apiKeyId: 1, endpoint: 1, keyDigest: 1 }, { unique: true }),
+    db.collection("api_idempotency").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection("api_idempotency").createIndex({ state: 1, leaseUntil: 1 }),
+    db.collection("api_outbox").createIndex({ apiKeyId: 1, createdAt: -1 }),
+    db.collection("api_outbox").createIndex({ availableAt: 1 }, { sparse: true }),
+    db.collection("api_outbox").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection("user_history").createIndex({ apiKeyId: 1, createdAt: -1, _id: -1 }),
+  ]);
   await Promise.allSettled([
     db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection("sessions").createIndex({ keyId: 1, createdAt: 1 }),
@@ -47,15 +56,16 @@ export async function getMongoDb(): Promise<Db | null> {
     });
     globalThis.__oxintMongoPromise = client
       .connect()
-      .then((connected) => {
+      .then(async (connected) => {
         const db = connected.db(dbName);
         if (!globalThis.__oxintIndexesDone) {
+          await ensureIndexes(db);
           globalThis.__oxintIndexesDone = true;
-          void ensureIndexes(db).catch(() => undefined);
         }
         return db;
       })
       .catch((err) => {
+        void client.close().catch(() => undefined);
         globalThis.__oxintMongoPromise = undefined;
         throw err;
       });

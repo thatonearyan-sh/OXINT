@@ -86,7 +86,7 @@ export function SiteFooter({
 
             <FooterColumnDrawer title="Developers & Tools">
               <Link href="/api-access" prefetch={false} style={{ color: "var(--mist)", textDecoration: "none" }}>API Key Studio</Link>
-              <Link href="/api-docs" style={{ color: "rgba(255,252,245,0.8)", textDecoration: "none" }}>API Docs (api.oxint.in)</Link>
+              <Link href="/api-docs" style={{ color: "rgba(255,252,245,0.8)", textDecoration: "none" }}>API Docs (/api/v1)</Link>
               <Link href="/tools/pan-decoder" style={{ color: "rgba(255,252,245,0.8)", textDecoration: "none" }}>PAN Card Decoder</Link>
               <Link href="/tools/ifsc-lookup" style={{ color: "rgba(255,252,245,0.8)", textDecoration: "none" }}>IFSC &amp; Pincode</Link>
               <Link href="/tools/domain-dns" style={{ color: "rgba(255,252,245,0.8)", textDecoration: "none" }}>DNS, RDAP &amp; IP Geo</Link>
