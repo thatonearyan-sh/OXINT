@@ -21,21 +21,24 @@ const result = object({ query: str, effectiveQuery: str, totalDatabases: int, to
   databases: array(object({ database: str, infoLeak: str, count: int, records: array({ type: "object", additionalProperties: str }) })) });
 const billing = ref("Billing");
 const success: Record<ApiEndpoint, Schema> = {
-  account: ok({ apiKey: ref("ApiKey"), account: object({ clientId: str, creditsUsd: nullable("number"), approxSearchesLeft: nullable("integer"), active: bool }), rateLimits: windows }),
+  account: ok({ status: str, statusReason: nullable("string"), apiKey: ref("ApiKey"), account: object({ billingMode: { enum: ["prepaid","unlimited","account_wallet"] }, creditsUsd: nullable("number"), approxSearchesLeft: nullable("integer"), monthlySpendRemainingUsd: nullable("number"), lifetimeSpendRemainingUsd: nullable("number"), totalRequestsRemaining: nullable("integer"), active: bool }), rateLimits: windows }),
   estimate: ok({ count: int, estimatedCostUsd: num, retailCostUsd: num, wouldSucceedWithBalance: bool, requiredOffers: scopes, missingKeyScopes: scopes, missingOwnerScopes: scopes, queryBreakdown: array(object({ query: str, estimatedCostUsd: num, retailCostUsd: num })) }),
   tools: { ...ok({ action: { enum: ["pan","gstin","upi","rc","phone","address"] }, results: array(generic), billing }), properties: { ...ok({ action: str, results: array(generic), billing }).properties, count: int } },
   enrich: { oneOf: [ok({ kind: item.properties.type, value: str, cached: bool, result: generic, billing }),
     ok({ count: int, results: array(object({ ...item.properties, ok: bool, cached: bool, result: nullable("object"), error: str, code: str }, ["type","value","ok","cached","result"])), billing })] },
   search: ok({ count: int, results: array(result), totalTimeSec: num, totalCostUsd: num, cacheHits: int, keyMode: { const: "personal" }, billing, rateLimit: object({ remainingSecond: int, remainingMinute: int, remainingHour: int, remainingDay: int }) }),
-  health: ok({ service: str, status: { const: "operational" }, latencyMs: int, expiresInSeconds: nullable("integer"), remaining: object({ second: int, minute: int, hour: int, day: int }) }),
+  health: ok({ service: str, status: { const: "operational" }, keyStatus: str, billingMode: { enum: ["prepaid","unlimited","account_wallet"] }, creditsUsd: nullable("number"), latencyMs: int, expiresInSeconds: nullable("integer"), remaining: object({ second: int, minute: int, hour: int, day: int }) }),
   usage: ok({ since: str, until: str, nextCursor: nullable("string"), records: array(ref("Usage")), stats: object({ totalCalls: int, totalBilledUsd: num, avgSpendPerCall: num, cacheHitRate: num, topActions: array(object({ endpoint: str, action: str, calls: int })) }) }),
   "openapi.json": object({ openapi: { const: "3.1.0" }, info: generic, paths: generic, components: generic, "x-requestId": id }),
 };
 const schemas = {
   Error: object({ ok: { const: false }, requestId: id, code: str, error: str }),
-  ApiKey: object({ id: str, ownerKeyId: str, clientId: str, name: str, keyPreview: str, keyType: { enum: ["metered","unlimited"] }, allowedOffers: scopes,
-    active: bool, planDurationId: nullable("string"), expiresAt: nullable("string"), totalRequests: int, totalSpentUsd: num, lastUsedAt: nullable("string"), createdAt: str,
-    allowedIps: array(str), allowedOrigins: array(str), monthlySpendLimitUsd: nullable("number"), webhookUrl: nullable("string") }),
+  ApiKey: object({ name: str, keyPreview: str, keyType: { enum: ["metered","unlimited"] }, billingMode: { enum: ["prepaid","unlimited","account_wallet"] }, status: str, statusReason: nullable("string"), active: bool, allowedOffers: scopes,
+    startsAt: nullable("string"), expiresAt: nullable("string"), slidingDurationDays: nullable("integer"), firstUsedAt: nullable("string"),
+    maxQueryLimit: int, maxBatchSize: int, allowCacheBypass: bool, sandboxMode: bool,
+    allowedIps: array(str), allowedOrigins: array(str), monthlySpendLimitUsd: nullable("number"), monthlySpentUsd: num, lifetimeSpendLimitUsd: nullable("number"),
+    dailyRequestLimit: nullable("integer"), maxTotalRequests: nullable("integer"), webhookConfigured: bool,
+    totalRequests: int, totalSpentUsd: num, lastUsedAt: nullable("string"), createdAt: str }),
   Billing: object({ keyType: { enum: ["metered","unlimited"] }, chargedUsd: num, remainingBalanceUsd: nullable("number") }),
   SearchInput: object({ query: values(25), limit: { type: "number", description: "Rounded and clamped to 100–10000.", default: 100 }, mode: { enum: ["smart","exact","raw"] }, lang: str, bypassCache: bool }, ["query"]),
   ToolInput: { oneOf: [...["pan","gstin","upi","rc","phone"].map(action => object({ action: { const: action }, [action]: values(50) })), address] },

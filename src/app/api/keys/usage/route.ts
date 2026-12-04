@@ -15,7 +15,8 @@ export async function GET(req: NextRequest) {
     const ownerKeyId = ctx.keyId || (ctx.role === "root" ? "root" : "global");
     const db = await database();
     const id = req.nextUrl.searchParams.get("apiKeyId") ?? "";
-    if (!await db.collection<ApiKeyDoc>("api_keys").findOne({ _id: id, ownerKeyId }, { projection: { _id: 1 } })) throw new ApiError(404, "KEY_NOT_FOUND", "API key not found.");
+    const filter = ctx.role === "root" ? { _id: id } : { _id: id, ownerKeyId };
+    if (!await db.collection<ApiKeyDoc>("api_keys").findOne(filter, { projection: { _id: 1 } })) throw new ApiError(404, "KEY_NOT_FOUND", "API key not found.");
     const [usage, delivery] = await Promise.all([usageView(db, id, req.nextUrl), latestDelivery(db, id)]);
     return Response.json({ ...usage, latestDelivery: delivery }, { headers });
   } catch (err) {

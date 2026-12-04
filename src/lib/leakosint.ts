@@ -7,6 +7,12 @@ import type {
   QueryMode,
   SearchApiResponse,
 } from "./types.ts";
+import {
+  normalizeChannelPolicy,
+  recordUpstreamTelemetry,
+  type UpstreamChannel,
+  type UpstreamChannelPolicy,
+} from "./upstream-health.ts";
 
 const UPSTREAM_URL = "https://leakosintapi.com/";
 
@@ -23,6 +29,7 @@ interface UpstreamSingleResponse {
   price?: number;
   "search time"?: number;
   free_requests_left?: number;
+  remaining_balance?: number;
   balance?: number;
   Error?: string;
   "Error code"?: string;
@@ -48,17 +55,69 @@ export class LeakOsintError extends Error {
   }
 }
 
-function selectToken(requested?: KeyMode): { token: string; keyMode: KeyMode } {
+let __rrCursor = 0;
+
+export function resolveUpstreamCandidates(
+  policy: UpstreamChannelPolicy = "auto",
+  requested?: KeyMode
+): Array<{ token: string; keyMode: KeyMode }> {
   const personal = (process.env.LEAKOSINT_API_TOKEN || "").trim();
   const app = (process.env.LEAKOSINT_APP_TOKEN || "").trim();
+  const effective = policy === "auto" && requested ? requested : normalizeChannelPolicy(policy);
 
-  if (requested === "app") {
-    if (!app) throw new LeakOsintError("Secondary lookup channel is unavailable.", 500, "MISSING_KEY");
-    return { token: app, keyMode: "app" };
+  const pairs: Partial<Record<UpstreamChannel, { token: string; keyMode: KeyMode }>> = {
+    ...(app ? { app: { token: app, keyMode: "app" } } : {}),
+    ...(personal ? { personal: { token: personal, keyMode: "personal" } } : {}),
+  };
+
+  if (effective === "app") {
+    if (!pairs.app) throw new LeakOsintError("Secondary lookup channel is unavailable.", 500, "MISSING_KEY");
+    return [pairs.app];
   }
-  if (personal) return { token: personal, keyMode: "personal" };
-  if (app) return { token: app, keyMode: "app" };
-  throw new LeakOsintError("Search service is temporarily unavailable.", 500, "MISSING_KEY");
+  if (effective === "personal") {
+    const out = [pairs.personal, pairs.app].filter((v): v is { token: string; keyMode: KeyMode } => Boolean(v));
+    if (!out.length) throw new LeakOsintError("Search service is temporarily unavailable.", 500, "MISSING_KEY");
+    return out;
+  }
+  if (effective === "round_robin") {
+    const order: UpstreamChannel[] = __rrCursor++ % 2 === 0 ? ["app", "personal"] : ["personal", "app"];
+    const out = order.map((c) => pairs[c]).filter((v): v is { token: string; keyMode: KeyMode } => Boolean(v));
+    if (!out.length) throw new LeakOsintError("Search service is temporarily unavailable.", 500, "MISSING_KEY");
+    return out;
+  }
+  // "auto": prefer high-capacity App key first, fail over seamlessly to Primary API key
+  const out = [pairs.app, pairs.personal].filter((v): v is { token: string; keyMode: KeyMode } => Boolean(v));
+  if (!out.length) throw new LeakOsintError("Search service is temporarily unavailable.", 500, "MISSING_KEY");
+  return out;
+}
+
+function shouldFailoverUpstream(err: unknown): boolean {
+  return (
+    err instanceof LeakOsintError &&
+    ["RATE_LIMITED", "IP_BLOCKED", "INSUFFICIENT_BALANCE", "UPSTREAM_502", "UPSTREAM_TIMEOUT", "UPSTREAM_HTTP_ERROR", "UPSTREAM_BAD_JSON"].includes(
+      err.code
+    )
+  );
+}
+
+export async function probeUpstreamChannel(channel: UpstreamChannel) {
+  const token = ((channel === "app" ? process.env.LEAKOSINT_APP_TOKEN : process.env.LEAKOSINT_API_TOKEN) || "").trim();
+  if (!token) throw new LeakOsintError("Channel token not configured.", 400, "MISSING_KEY");
+  const started = Date.now();
+  const blocks = await callUpstreamOnce(token, ["oxint_health_probe_00"], 100, "en");
+  const block = blocks[0];
+  const balanceUsd = typeof block?.remaining_balance === "number" ? block.remaining_balance : typeof block?.balance === "number" ? block.balance : null;
+  const freeLeft = typeof block?.free_requests_left === "number" ? block.free_requests_left : null;
+  const priceUsd = typeof block?.price === "number" ? block.price : null;
+  await recordUpstreamTelemetry({
+    channel,
+    ok: true,
+    balanceUsd,
+    freeRequestsLeft: freeLeft,
+    priceUsd,
+    latencyMs: Date.now() - started,
+  });
+  return { channel, balanceUsd, freeRequestsLeft: freeLeft, priceUsd };
 }
 
 function mapUpstreamError(rawMessage: string): LeakOsintError {
@@ -209,13 +268,44 @@ async function callUpstream(
   }
 }
 
-/** Execute single or batch search with transparent cache hit stitching & non-blocking cache writes. */
+/** Deterministic sandbox response (0 upstream spend) for developer sandbox keys. */
+export function buildSandboxSearchResponse(options: {
+  query: string | string[];
+  limit?: number;
+  mode?: QueryMode;
+}): SearchApiResponse {
+  const rawQueries = parseBatchInput(options.query);
+  const mode: QueryMode = options.mode || "smart";
+  const results: NormalizedQueryResult[] = rawQueries.map((q) => ({
+    query: q,
+    effectiveQuery: formatQuery(q, mode),
+    totalDatabases: 1,
+    totalResults: 1,
+    upstreamPriceUsd: 0,
+    billedCostUsd: 0,
+    searchTimeSec: 0.01,
+    cached: false,
+    empty: false,
+    databases: [
+      {
+        database: "OXINT Sandbox Index",
+        infoLeak: "Deterministic developer sandbox record (0 live upstream calls).",
+        count: 1,
+        records: [{ target: q, sampleField: "sandbox_verified", mode, limit: String(clampLimit(options.limit)) }],
+      },
+    ],
+  }));
+  return { ok: true, count: results.length, results, totalCostUsd: 0, totalTimeSec: 0.01, cacheHits: 0, keyMode: "personal" };
+}
+
+/** Execute single or batch search with transparent cache hit stitching & smart dual-channel failover. */
 export async function executeOsintSearch(options: {
   query: string | string[];
   limit?: number;
   lang?: string;
   mode?: QueryMode;
   keyMode?: KeyMode;
+  channelPolicy?: UpstreamChannelPolicy;
   bypassCache?: boolean;
   onAfter?: (task: () => Promise<void>) => void;
 }): Promise<SearchApiResponse> {
@@ -227,7 +317,8 @@ export async function executeOsintSearch(options: {
   const limit = clampLimit(options.limit);
   const lang = normalizeLang(options.lang);
   const mode: QueryMode = options.mode || "smart";
-  const { token, keyMode } = selectToken(options.keyMode);
+  const candidates = resolveUpstreamCandidates(options.channelPolicy, options.keyMode);
+  let activeMode: KeyMode = candidates[0].keyMode;
 
   const effectiveQueries = rawQueries.map((q) => formatQuery(q, mode));
   const cacheKeys = effectiveQueries.map((eq) => makeCacheKey(eq, limit, lang));
@@ -256,7 +347,50 @@ export async function executeOsintSearch(options: {
 
   if (missIndices.length > 0) {
     const missQueries = missIndices.map((idx) => effectiveQueries[idx]);
-    const upstreamBlocks = await callUpstream(token, missQueries, limit, lang);
+    let upstreamBlocks: (UpstreamSingleResponse[] & { totalTime?: number }) | undefined;
+    let lastErr: unknown;
+    for (let cIdx = 0; cIdx < candidates.length; cIdx++) {
+      const candidate = candidates[cIdx];
+      const attemptStart = Date.now();
+      try {
+        const blocks = await callUpstream(candidate.token, missQueries, limit, lang);
+        const firstErrorBlock = blocks.find((b) => b && (b.Error || b["Error code"]));
+        if (firstErrorBlock?.Error) throw mapUpstreamError(firstErrorBlock.Error);
+        if (firstErrorBlock?.["Error code"]) throw mapUpstreamError(firstErrorBlock["Error code"]);
+        upstreamBlocks = blocks;
+        activeMode = candidate.keyMode;
+        const lastBlock = blocks[blocks.length - 1];
+        const liveBal = typeof lastBlock?.remaining_balance === "number" ? lastBlock.remaining_balance : typeof lastBlock?.balance === "number" ? lastBlock.balance : null;
+        const telemetryTask = () =>
+          recordUpstreamTelemetry({
+            channel: candidate.keyMode,
+            ok: true,
+            balanceUsd: liveBal,
+            freeRequestsLeft: typeof lastBlock?.free_requests_left === "number" ? lastBlock.free_requests_left : null,
+            priceUsd: typeof lastBlock?.price === "number" ? lastBlock.price : null,
+            latencyMs: Date.now() - attemptStart,
+            failover: cIdx > 0,
+          });
+        if (options.onAfter) options.onAfter(telemetryTask);
+        else void telemetryTask();
+        break;
+      } catch (err) {
+        lastErr = err;
+        const errCode = err instanceof LeakOsintError ? err.code : "UPSTREAM_ERROR";
+        const errTask = () =>
+          recordUpstreamTelemetry({
+            channel: candidate.keyMode,
+            ok: false,
+            latencyMs: Date.now() - attemptStart,
+            errorCode: errCode,
+          });
+        if (options.onAfter) options.onAfter(errTask);
+        else void errTask();
+        if (cIdx + 1 < candidates.length && shouldFailoverUpstream(err)) continue;
+        throw err;
+      }
+    }
+    if (!upstreamBlocks) throw lastErr instanceof Error ? lastErr : new LeakOsintError("Lookup failed.", 502);
     upstreamTotalTime = upstreamBlocks.totalTime || 0;
 
     const pendingWrites: Promise<void>[] = [];
@@ -265,13 +399,13 @@ export async function executeOsintSearch(options: {
       if (!block) {
         throw new LeakOsintError("Incomplete batch response from upstream.", 502, "INCOMPLETE_BATCH");
       }
-      if (block.Error) throw mapUpstreamError(block.Error);
-      if (block["Error code"]) throw mapUpstreamError(block["Error code"]);
 
       if (typeof block.free_requests_left === "number") {
         freeRequestsLeft = block.free_requests_left;
       }
-      if (typeof block.balance === "number") {
+      if (typeof block.remaining_balance === "number") {
+        appBalance = block.remaining_balance;
+      } else if (typeof block.balance === "number") {
         appBalance = block.balance;
       }
 
@@ -311,7 +445,7 @@ export async function executeOsintSearch(options: {
     totalCostUsd,
     totalTimeSec,
     cacheHits,
-    keyMode,
+    keyMode: activeMode,
     ...(freeRequestsLeft !== undefined ? { freeRequestsLeft } : {}),
     ...(appBalance !== undefined ? { appBalance } : {}),
   };

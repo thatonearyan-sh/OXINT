@@ -2,48 +2,70 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { buildBuyerApiKitHtml } from "@/lib/api-docs-kit";
 import { apiServers, deploymentApi } from "@/lib/api-locations";
 import { endpoints, retryContract } from "@/lib/api-catalog";
 import { examples, signatureExample } from "./api-examples";
 import "./developer-api.css";
 
 const presets = {
-  account: null, estimate: { query: "sample@example.org", limit: 100 },
+  account: null,
+  health: null,
+  usage: null,
+  estimate: { query: "sample@example.org", limit: 100 },
   tools: { action: "address", country: "IN", count: 1 },
   enrich: { items: [{ type: "domain", value: "example.org" }] },
   search: { query: "sample@example.org", mode: "smart", limit: 100 },
 };
 type Live = keyof typeof presets;
 
-function Playground() {
+function downloadHtmlKit(serverUrl: string) {
+  const html = buildBuyerApiKitHtml({ serverUrl });
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "oxint-api-guide.html";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function Playground({ onServerChange }: { onServerChange: (url: string) => void }) {
   const [servers, setServers] = useState([deploymentApi]);
   const [base, setBase] = useState(deploymentApi);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const { choices, preferred } = apiServers(window.location.origin, process.env.NEXT_PUBLIC_API_BASE_URL);
-    setServers(choices); setBase(preferred); setReady(true);
-  }, []);
+    setServers(choices);
+    setBase(preferred);
+    onServerChange(preferred);
+    setReady(true);
+  }, [onServerChange]);
   const [endpoint, setEndpoint] = useState<Live>("account");
   const [input, setInput] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const [output, setOutput] = useState<{ status: number; duration: number; id: string; json: string; windows: string[] } | null>(null);
+  const [output, setOutput] = useState<{ status: number; duration: number; id: string; keyState?: string; json: string; windows: string[] } | null>(null);
   const [error, setError] = useState("");
   async function execute(e: React.FormEvent) {
     e.preventDefault();
     setError(""); setOutput(null);
     let body;
-    if (endpoint !== "account") {
+    if (presets[endpoint] !== null) {
       try { body = JSON.stringify(JSON.parse(input)); } catch { setError("Enter valid JSON before sending."); return; }
     }
     setBusy(true);
     const start = performance.now();
     try {
-      const res = await fetch(base + "/" + endpoint, { method: endpoints[endpoint].method, body,
+      const url = endpoint === "usage" ? base + "/usage?limit=25" : base + "/" + endpoint;
+      const res = await fetch(url, { method: endpoints[endpoint].method, body,
         credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(65000),
         headers: { Authorization: "Bearer " + key.trim(), ...(body ? { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() } : {}) } });
       const data = await res.json();
       setOutput({ status: res.status, duration: Math.round(performance.now() - start), id: res.headers.get("X-Request-Id") || data.requestId,
+        keyState: data.status && endpoint === "account" ? String(data.status) : data.keyStatus ? String(data.keyStatus) : undefined,
         json: JSON.stringify(data, null, 2), windows: ["Second","Minute","Hour","Day"].flatMap(w => {
           const left = res.headers.get("X-RateLimit-Remaining-" + w);
           return left === null ? [] : [left + "/" + res.headers.get("X-RateLimit-Limit-" + w) + " per " + w.toLowerCase()];
@@ -54,18 +76,18 @@ function Playground() {
   return <article className="ivory-card dev-card" id="live"><h2>Try It Live</h2>
     <form onSubmit={execute} className="dev-fields">
       <label>API server<select value={base} disabled={busy || !ready} onChange={e => {
-        if (servers.includes(e.target.value)) { setBase(e.target.value); setOutput(null); setError(""); }
+        if (servers.includes(e.target.value)) { setBase(e.target.value); onServerChange(e.target.value); setOutput(null); setError(""); }
       }}>{servers.map((url,i) => <option key={url} value={url}>{i === 0 ? "Current deployment · " : ""}{url}</option>)}</select></label>
       <label>Endpoint<select value={endpoint} disabled={busy} onChange={e => {
         const next = e.target.value as Live; setEndpoint(next); setInput(presets[next] ? JSON.stringify(presets[next], null, 2) : ""); setOutput(null); setError("");
       }}>{(Object.keys(presets) as Live[]).map(k => <option key={k} value={k}>{endpoints[k].method} /v1/{k}</option>)}</select></label>
       <label>API key<input type="password" autoComplete="off" spellCheck={false} required value={key} onChange={e => setKey(e.target.value)} /></label>
       <small>The key stays in this page’s memory and is available to this browser session. Requests go directly to the selected API server.</small>
-      {endpoint !== "account" && <label>Request JSON<textarea rows={6} value={input} spellCheck={false} onChange={e => setInput(e.target.value)} /></label>}
+      {presets[endpoint] !== null && <label>Request JSON<textarea rows={6} value={input} spellCheck={false} onChange={e => setInput(e.target.value)} /></label>}
       <button className="pine-submit-btn" disabled={busy || !ready}>{busy ? "Sending…" : "Send request"}</button>
-      <small>{["tools","enrich","search"].includes(endpoint) ? "Each submission starts a new billable operation at your key’s rate." : "This request is free."}</small>
+      <small>{["tools","enrich","search"].includes(endpoint) ? "Each submission starts a new billable operation at your key’s rate." : "This check is free and outside work rate buckets."}</small>
     </form>{error && <p role="alert">{error}</p>}
-    {output && <section aria-label="Response"><p role="status">HTTP {output.status} · {output.duration} ms · <code>{output.id}</code></p>
+    {output && <section aria-label="Response"><p role="status">HTTP {output.status} · {output.duration} ms · <code>{output.id}</code>{output.keyState ? <> · Key status: <strong>{output.keyState.toUpperCase()}</strong></> : null}</p>
     <div className="entity-chip-wrap">{output.windows.map(w => <span className="entity-chip" key={w}>{w}</span>)}</div><pre>{output.json}</pre></section>}
   </article>;
 }
@@ -73,13 +95,15 @@ function Playground() {
 export function ApiDocsView() {
   const [lang, setLang] = useState<keyof typeof examples>("cURL");
   const [notice, setNotice] = useState("");
+  const [activeServer, setActiveServer] = useState(deploymentApi);
   return <section className="paper-scope developer-api"><div className="dev-wrap">
     <header><h1>OXINT Developer API v1</h1><p>Authenticate with a Bearer token or the x-api-key header at <code>{deploymentApi}</code>. The dedicated endpoint is <code>https://api.oxint.in/v1</code>.</p>
       <div className="dev-actions"><Link className="pine-submit-btn" href="/api-access">Open Key Studio</Link>
+      <button type="button" className="paper-btn" onClick={() => downloadHtmlKit(activeServer)}>Download Offline Docs Kit (.html)</button>
       <a className="paper-btn" href="/api/v1/openapi.json" download="oxint-openapi.json">Download OpenAPI 3.1 JSON</a><a className="paper-btn" href="#live">Try It Live</a></div></header>
     <article className="ivory-card dev-card"><h2>Endpoint reference</h2>
       {Object.entries(endpoints).map(([path, e]) => <details key={path} className="dev-detail"><summary><code>{e.method} /v1/{path}</code> · {e.summary}</summary><p>{e.description}</p></details>)}
-    </article><Playground />
+    </article><Playground onServerChange={setActiveServer} />
     <article className="ivory-card dev-card"><h2>Requests and retries</h2>
       <p>Rate Guard allows 3 requests per second, 120 per minute, 600 per hour and 4,500 per day. Read the X-RateLimit-Limit and X-RateLimit-Remaining headers for Second, Minute, Hour and Day. A 429 includes Retry-After in seconds.</p>
       <p>{retryContract}</p><p>Set OXINT_KEY in your own environment. Examples default to oxint.vercel.app. Set OXINT_API_BASE to https://api.oxint.in/v1 to use the dedicated domain. Each example generates synthetic address data. Python uses Requests, PHP uses the cURL extension.</p>

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomBytes, createHash, createCipheriv } from "node:crypto";
-import { ipAllowed, parsePolicy, originAllowed, normalizedOrigin, publicAddress } from "./api-policy.ts";
+import { ipAllowed, parsePolicy, parseRateLimits, parseRootKeyRules, originAllowed, normalizedOrigin, publicAddress } from "./api-policy.ts";
 import { apiResponse, preflight, publicFailure, requestId, rateHeaders } from "./api-http.ts";
-import { getCurrentRateRemaining, enforceApiKeyRateLimits, sanitizeApiKeyDoc, type ApiKeyDoc } from "./api-keys.ts";
-import { operationIdentity, claimState, type Operation, withinCap } from "./api-billing.ts";
+import { effectiveRateWindows, getCurrentRateRemaining, enforceApiKeyRateLimits, resolveKeyRuntimeState, sanitizeApiKeyDoc, sanitizeBuyerApiKey, type ApiKeyDoc } from "./api-keys.ts";
+import { operationIdentity, claimState, type Operation, withinCap, withinLifetimeCap } from "./api-billing.ts";
 import { searchInput, quoteSearch, toolInput, toolScopes, runTool, enrichInput, runEnrich } from "./api-input.ts";
 import { signWebhook, verifyWebhook, webhookTarget, deliveryAccepted, retryDelivery } from "./api-webhooks.ts";
 import { openSecret, sealSecret } from "./sealed-secret.ts";
@@ -14,6 +14,9 @@ import { usageParams } from "./api-usage.ts";
 import { apiServers, deploymentApi, dedicatedApi } from "./api-locations.ts";
 import { endpoints } from "./api-catalog.ts";
 import { openapi } from "./api-openapi.ts";
+import { buildBuyerApiKitHtml } from "./api-docs-kit.ts";
+import { buildSandboxSearchResponse, resolveUpstreamCandidates } from "./leakosint.ts";
+import type { AccessKeyDoc } from "./access-control.ts";
 import { readFileSync } from "node:fs";
 
 test("IP policies validate both families, exact matches and non-byte-aligned CIDRs", () => {
@@ -198,4 +201,103 @@ test("playground chooses the active deployment and rejects arbitrary destination
   assert.equal(apiServers("https://oxint.in").preferred,dedicatedApi);
   assert.equal(apiServers("https://oxint.vercel.app.evil.org").preferred,deploymentApi);
   assert.equal(apiServers("https://example.org", "https://example.org/api/v1").preferred,deploymentApi);
+});
+
+test("composable root rules and custom rate limits validate strictly", () => {
+  const valid = parseRootKeyRules({
+    walletMode: "standalone",
+    creditBalanceUsd: 12.5,
+    lifetimeSpendLimitUsd: 50,
+    dailyRequestLimit: 500,
+    maxTotalRequests: 2500,
+    maxQueryLimit: 1000,
+    maxBatchSize: 10,
+    priceMultiplier: 0.8,
+    allowCacheBypass: false,
+    sandboxMode: true,
+    upstreamChannel: "round_robin",
+    customRateLimits: { perSecond: 5, perDay: 1000 },
+    status: "paused",
+    statusReason: "Manual review",
+    slidingDurationDays: 14,
+  });
+  assert.equal(valid.walletMode, "standalone");
+  assert.equal(valid.creditBalanceUsd, 12.5);
+  assert.equal(valid.priceMultiplier, 0.8);
+  assert.equal(valid.allowCacheBypass, false);
+  assert.deepEqual(valid.customRateLimits, { perSecond: 5, perDay: 1000 });
+  assert.deepEqual(effectiveRateWindows({ customRateLimits: valid.customRateLimits, dailyRequestLimit: 400 }), {
+    perSecond: 5, perMinute: 120, perHour: 600, perDay: 400,
+  });
+  for (const bad of [{ walletMode: "bad" }, { creditBalanceUsd: -1 }, { priceMultiplier: 10 }, { maxQueryLimit: 50 }, { maxBatchSize: 30 }, { status: "unknown" }, { upstreamChannel: "bad" }]) {
+    assert.throws(() => parseRootKeyRules(bad));
+  }
+  assert.throws(() => parseRateLimits({ perSecond: 99 }));
+  assert.ok(withinLifetimeCap({ lifetimeSpendLimitUsd: 1, totalSpentUsd: 0.99 }, 0.01));
+  assert.ok(!withinLifetimeCap({ lifetimeSpendLimitUsd: 1, totalSpentUsd: 0.99 }, 0.02));
+});
+
+test("key runtime state machine differentiates paused, suspended, revoked, scheduled, expired, depleted, spend limits and quotas", () => {
+  const now = new Date("2026-12-04T12:00:00Z");
+  const baseKey: ApiKeyDoc = {
+    _id: "ak_1", ownerKeyId: "standalone", clientId: "KEY", name: "Buyer Key",
+    keyDigest: "secret-hash", keyPreview: "ox_live_1234••••abcd", keyType: "metered",
+    walletMode: "standalone", creditBalanceUsd: 5, allowedOffers: ["email", "pan_decoder"],
+    active: true, status: "active", totalRequests: 10, totalSpentUsd: 1, createdAt: now,
+  };
+  assert.equal(resolveKeyRuntimeState(baseKey, null, now).status, "active");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, status: "paused", active: false, statusReason: "Maintenance" }, null, now).errorCode, "KEY_PAUSED");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, status: "suspended" }, null, now).errorCode, "KEY_SUSPENDED");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, status: "revoked" }, null, now).errorCode, "KEY_REVOKED");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, startsAt: new Date(+now + 60000) }, null, now).errorCode, "KEY_NOT_YET_ACTIVE");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, expiresAt: new Date(+now - 1000) }, null, now).errorCode, "API_KEY_EXPIRED");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, creditBalanceUsd: 0 }, null, now).errorCode, "INSUFFICIENT_CREDITS");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, lifetimeSpendLimitUsd: 1 }, null, now).errorCode, "LIFETIME_SPEND_LIMIT");
+  assert.equal(resolveKeyRuntimeState({ ...baseKey, maxTotalRequests: 10 }, null, now).errorCode, "QUOTA_EXHAUSTED");
+
+  // Buyer serializer must never leak ownerKeyId, clientId, internal _id, upstreamChannel, or webhook secrets
+  const buyerSafe = sanitizeBuyerApiKey({ ...baseKey, ownerKeyId: "ROOT_SECRET", clientId: "TOP_SECRET", upstreamChannel: "app", webhookUrl: "https://internal.webhook/hook" }, { active: true } as AccessKeyDoc);
+  const raw = JSON.stringify(buyerSafe);
+  for (const hidden of ["ak_1", "ROOT_SECRET", "TOP_SECRET", "secret-hash", "internal.webhook", "upstreamChannel"]) {
+    assert.ok(!raw.includes(hidden), `Leaked ${hidden}`);
+  }
+  assert.equal(buyerSafe.webhookConfigured, true);
+  assert.equal(buyerSafe.billingMode, "prepaid");
+});
+
+test("dual upstream channel routing prioritizes App key on auto failover, rotates round-robin, and isolates sandbox", async t => {
+  const prevApp = process.env.LEAKOSINT_APP_TOKEN;
+  const prevApi = process.env.LEAKOSINT_API_TOKEN;
+  process.env.LEAKOSINT_APP_TOKEN = "app_tok_test";
+  process.env.LEAKOSINT_API_TOKEN = "api_tok_test";
+  t.after(() => {
+    if (prevApp === undefined) delete process.env.LEAKOSINT_APP_TOKEN; else process.env.LEAKOSINT_APP_TOKEN = prevApp;
+    if (prevApi === undefined) delete process.env.LEAKOSINT_API_TOKEN; else process.env.LEAKOSINT_API_TOKEN = prevApi;
+  });
+
+  const auto = resolveUpstreamCandidates("auto");
+  assert.deepEqual(auto.map(c => c.keyMode), ["app", "personal"]);
+  const appOnly = resolveUpstreamCandidates("app");
+  assert.deepEqual(appOnly.map(c => c.keyMode), ["app"]);
+  const rr1 = resolveUpstreamCandidates("round_robin")[0].keyMode;
+  const rr2 = resolveUpstreamCandidates("round_robin")[0].keyMode;
+  assert.notEqual(rr1, rr2);
+
+  const sb = buildSandboxSearchResponse({ query: "user@example.org", limit: 100 });
+  assert.equal(sb.totalCostUsd, 0);
+  assert.equal(sb.results[0].totalResults, 1);
+});
+
+test("standalone offline buyer HTML kit escapes untrusted text and restricts endpoints cleanly", () => {
+  const html = buildBuyerApiKitHtml({
+    keyName: '<script>alert("xss")</script>',
+    allowedOffers: ["pan_decoder", "bank_post"],
+  });
+  assert.ok(!html.includes('<script>alert("xss")</script>'));
+  assert.match(html, /&lt;script&gt;alert/);
+  assert.ok(html.includes(deploymentApi));
+  assert.ok(html.includes("api.oxint.in"));
+  assert.ok(!html.includes("LEAKOSINT_"));
+  assert.ok(!/"search":/.test(html));
+  assert.ok(/"tools":/.test(html));
 });

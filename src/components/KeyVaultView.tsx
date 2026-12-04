@@ -9,8 +9,11 @@ import {
   TIME_PASS_PLANS,
   type OfferId,
 } from "@/lib/offers";
+import type { ApiKeyPublicInfo } from "@/lib/api-keys";
+import type { UpstreamChannelSnapshot } from "@/lib/upstream-health";
 import { ClientCheckupPanel, type CheckupData } from "./ClientCheckupPanel";
 import { CloseIcon, CopyIcon, LayersIcon, SearchIcon } from "./Icons";
+import { VaultApiKeysPanel } from "./VaultApiKeysPanel";
 import { VoucherVaultPanel } from "./VoucherVaultPanel";
 
 interface VaultSessionInfo {
@@ -47,20 +50,6 @@ interface VaultKeyEntry {
   buyerEmail?: string | null;
   createdAt: string;
   sessions: VaultSessionInfo[];
-}
-
-interface VaultApiKeyEntry {
-  id: string;
-  ownerKeyId: string;
-  clientId: string;
-  name: string;
-  keyPreview: string;
-  keyType: "metered" | "unlimited";
-  allowedOffers: OfferId[];
-  active: boolean;
-  expiresAt: string | null;
-  totalRequests: number;
-  totalSpentUsd: number;
 }
 
 interface VaultFeedEntry {
@@ -114,7 +103,8 @@ async function safeParseJson<T>(res: Response): Promise<T | null> {
 
 export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void }) {
   const [keys, setKeys] = useState<VaultKeyEntry[]>([]);
-  const [apiKeys, setApiKeys] = useState<VaultApiKeyEntry[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeyPublicInfo[]>([]);
+  const [upstreamHealth, setUpstreamHealth] = useState<UpstreamChannelSnapshot[]>([]);
   const [orders, setOrders] = useState<VaultOrderEntry[]>([]);
   const [referrals, setReferrals] = useState<VaultReferralEntry[]>([]);
   const [globalFreeLimit, setGlobalFreeLimit] = useState(5);
@@ -123,13 +113,6 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
   const [savingEdit, setSavingEdit] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [filterText, setFilterText] = useState("");
-  const [newApiTargetKeyId, setNewApiTargetKeyId] = useState("");
-  const [newApiName, setNewApiName] = useState("");
-  const [newApiType, setNewApiType] = useState<"metered" | "unlimited">("unlimited");
-  const [newApiDays, setNewApiDays] = useState(30);
-  const [newApiOffers, setNewApiOffers] = useState<OfferId[]>([...ALL_OFFER_IDS]);
-  const [mintingApi, setMintingApi] = useState(false);
-  const [savingApiId, setSavingApiId] = useState<string | null>(null);
   const [globalFeed, setGlobalFeed] = useState<VaultFeedEntry[]>([]);
   const [showFeed, setShowFeed] = useState(true);
   const [checkupData, setCheckupData] = useState<CheckupData | null>(null);
@@ -178,6 +161,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         keys?: VaultKeyEntry[];
         orders?: VaultOrderEntry[];
         referrals?: VaultReferralEntry[];
+        upstreamHealth?: UpstreamChannelSnapshot[];
       }>(res);
       if (!res.ok || !data?.ok) {
         setErrorMsg(data?.error || `Failed to load key vault (${res.status}).`);
@@ -189,8 +173,9 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
       setKeys(data.keys || []);
       setOrders(data.orders || []);
       setReferrals(data.referrals || []);
+      setUpstreamHealth(data.upstreamHealth || []);
 
-      const apiData = await safeParseJson<{ ok?: boolean; keys?: VaultApiKeyEntry[] }>(apiRes);
+      const apiData = await safeParseJson<{ ok?: boolean; keys?: ApiKeyPublicInfo[] }>(apiRes);
       if (apiRes.ok && apiData?.ok) {
         setApiKeys(apiData.keys || []);
       }
@@ -446,95 +431,6 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
     if (result) setEditingId(null);
   }
 
-  async function handleMintVaultApiKey(e: React.FormEvent) {
-    e.preventDefault();
-    if (newApiOffers.length === 0) {
-      setErrorMsg("Select at least one API service scope.");
-      return;
-    }
-    setMintingApi(true);
-    setErrorMsg(null);
-    try {
-      const res = await fetch("/api/keys", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetOwnerKeyId: newApiTargetKeyId || undefined,
-          name: newApiName.trim() || "Vault API Key",
-          keyType: newApiType,
-          durationDays: newApiType === "unlimited" ? Math.max(1, Math.min(3650, newApiDays || 30)) : undefined,
-          allowedOffers: newApiOffers,
-        }),
-      });
-      const data = await safeParseJson<{
-        ok?: boolean;
-        error?: string;
-        secret?: string;
-        apiKey?: { clientId?: string; name?: string };
-      }>(res);
-      if (!res.ok || !data?.ok || !data.secret) {
-        setErrorMsg(data?.error || `Failed to mint API key (${res.status}).`);
-        return;
-      }
-      setMintedBanner({
-        title: `New Developer API Key (${data.apiKey?.name || "API"})`,
-        clientId: data.apiKey?.clientId,
-        passcode: data.secret,
-      });
-      setNewApiName("");
-      onNotify?.("Developer API key minted");
-      await fetchVault();
-    } catch {
-      setErrorMsg("Network error minting API key.");
-    } finally {
-      setMintingApi(false);
-    }
-  }
-
-  async function handleToggleApiKeyActive(ak: VaultApiKeyEntry) {
-    setSavingApiId(ak.id);
-    try {
-      const res = await fetch("/api/keys", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKeyId: ak.id, active: !ak.active }),
-      });
-      if (!res.ok) {
-        setErrorMsg("Failed to update API key state.");
-        return;
-      }
-      onNotify?.(ak.active ? "API key paused" : "API key activated");
-      await fetchVault();
-    } finally {
-      setSavingApiId(null);
-    }
-  }
-
-  async function handleRotateApiKeySecret(ak: VaultApiKeyEntry) {
-    setSavingApiId(ak.id);
-    try {
-      const res = await fetch("/api/keys", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKeyId: ak.id, rotateSecret: true }),
-      });
-      const data = await safeParseJson<{ ok?: boolean; error?: string; secret?: string }>(res);
-      if (!res.ok || !data?.ok || !data.secret) {
-        setErrorMsg(data?.error || "Failed to rotate API secret.");
-        return;
-      }
-      setMintedBanner({
-        title: `Rotated API Key (${ak.name})`,
-        clientId: ak.clientId,
-        passcode: data.secret,
-      });
-      onNotify?.("API secret rotated");
-      await fetchVault();
-    } finally {
-      setSavingApiId(null);
-    }
-  }
-
   async function openClientCheckup(keyId: string) {
     setLoadingCheckupId(keyId);
     setErrorMsg(null);
@@ -575,25 +471,6 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
       setErrorMsg("Network error sending email.");
     } finally {
       setSavingEdit(false);
-    }
-  }
-
-  async function handleDeleteApiKey(apiKeyId: string) {
-    setSavingApiId(apiKeyId);
-    try {
-      const res = await fetch("/api/keys", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKeyId }),
-      });
-      if (!res.ok) {
-        setErrorMsg("Failed to delete API key.");
-        return;
-      }
-      onNotify?.("API key revoked");
-      await fetchVault();
-    } finally {
-      setSavingApiId(null);
     }
   }
 
@@ -1105,108 +982,15 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         )}
       </div>
 
-      {/* Developer API Keys Mint & Ledger */}
-      <div className="ivory-card" style={{ padding: "1.2rem 1.3rem", display: "grid", gap: "0.95rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: "1.12rem", fontWeight: 500 }}>
-              Developer API Keys ({apiKeys.length})
-            </h3>
-            <span className="font-mono" style={{ fontSize: "0.72rem", color: "var(--slate-muted)" }}>
-              Mint complimentary Unlimited or Metered ox_live_... keys · Enforces 3/s · 120/m · 600/h · 4,500/24h
-            </span>
-          </div>
-        </div>
-
-        <form onSubmit={handleMintVaultApiKey} style={{ display: "grid", gap: "0.75rem", padding: "0.85rem 0.95rem", borderRadius: "0.65rem", backgroundColor: "var(--paper)", border: "1px solid var(--border-paper)" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: "0.65rem" }}>
-            <div>
-              <label style={{ display: "block", fontSize: "0.73rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Owner Client</label>
-              <select className="ivory-input font-mono" value={newApiTargetKeyId} onChange={(e) => setNewApiTargetKeyId(e.target.value)}>
-                <option value="">Vault Root (ROOT)</option>
-                {keys.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.clientId} · {k.fullName}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label style={{ display: "block", fontSize: "0.73rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Key Name</label>
-              <input className="ivory-input" placeholder="Partner Automation Key" value={newApiName} onChange={(e) => setNewApiName(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: "block", fontSize: "0.73rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Key Mode</label>
-              <select className="ivory-input font-mono" value={newApiType} onChange={(e) => setNewApiType(e.target.value as "metered" | "unlimited")}>
-                <option value="unlimited">Unlimited (Rate-Limited)</option>
-                <option value="metered">Metered (Owner Balance)</option>
-              </select>
-            </div>
-            {newApiType === "unlimited" && (
-              <div>
-                <label style={{ display: "block", fontSize: "0.73rem", fontWeight: 700, marginBlockEnd: "0.2rem" }}>Duration (Days)</label>
-                <input type="number" min={1} max={3650} className="ivory-input font-mono" value={newApiDays} onChange={(e) => setNewApiDays(Number(e.target.value) || 30)} />
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" }}>
-            <span className="font-mono" style={{ fontSize: "0.72rem", color: "var(--slate-muted)" }}>Scopes:</span>
-            {OFFER_CATALOG.map((o) => {
-              const checked = newApiOffers.includes(o.id);
-              return (
-                <label key={o.id} style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", fontSize: "0.73rem", padding: "0.2rem 0.45rem", borderRadius: "0.4rem", border: checked ? "1px solid var(--pine)" : "1px solid var(--border-paper)", backgroundColor: checked ? "rgba(46, 68, 61, 0.08)" : "var(--ivory)", cursor: "pointer" }}>
-                  <input type="checkbox" checked={checked} onChange={() => toggleOffer(o.id, setNewApiOffers)} style={{ accentColor: "var(--pine)" }} />
-                  <span>{o.id}</span>
-                </label>
-              );
-            })}
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "flex-end" }}>
-            <button type="submit" className="pine-submit-btn" disabled={mintingApi}>
-              {mintingApi ? "Minting API Key..." : "Mint Developer API Key"}
-            </button>
-          </div>
-        </form>
-
-        {apiKeys.length > 0 && (
-          <div className="table-scroll">
-            <table className="ledger-table">
-              <thead>
-                <tr><th>Owner</th><th>Name</th><th>Key</th><th>Mode</th><th>Usage</th><th>Expires</th><th>Actions</th></tr>
-              </thead>
-              <tbody>
-                {apiKeys.map((ak) => (
-                  <tr key={ak.id}>
-                    <td className="font-mono">{ak.clientId}</td>
-                    <td>{ak.name}</td>
-                    <td className="font-mono">{ak.keyPreview}</td>
-                    <td className="font-mono" style={{ fontWeight: 700, color: ak.keyType === "unlimited" ? "var(--pine)" : "var(--slate)" }}>
-                      {ak.keyType} ({ak.active ? "active" : "paused"})
-                    </td>
-                    <td className="font-mono">{ak.totalRequests} req · ${Number(ak.totalSpentUsd || 0).toFixed(4)}</td>
-                    <td className="font-mono">{ak.expiresAt ? new Date(ak.expiresAt).toLocaleDateString() : "—"}</td>
-                    <td>
-                      <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
-                        <button type="button" className="paper-btn" style={{ fontSize: "0.7rem", padding: "0.2rem 0.45rem" }} disabled={savingApiId === ak.id} onClick={() => void handleToggleApiKeyActive(ak)}>
-                          {ak.active ? "Pause" : "Resume"}
-                        </button>
-                        <button type="button" className="paper-btn" style={{ fontSize: "0.7rem", padding: "0.2rem 0.45rem" }} disabled={savingApiId === ak.id} onClick={() => void handleRotateApiKeySecret(ak)}>
-                          Rotate
-                        </button>
-                        <button type="button" className="paper-btn" style={{ fontSize: "0.7rem", padding: "0.2rem 0.45rem" }} disabled={savingApiId === ak.id} onClick={() => void handleDeleteApiKey(ak.id)}>
-                          Revoke
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {/* Central Developer & Customer API Keys Hub */}
+      <VaultApiKeysPanel
+        clients={keys}
+        apiKeys={apiKeys}
+        upstreamHealth={upstreamHealth}
+        onRefresh={fetchVault}
+        onNotify={onNotify}
+        onSecretRevealed={setMintedBanner}
+      />
 
       {orders.length > 0 && (
         <div className="ivory-card" style={{ padding: "1.1rem 1.25rem", display: "grid", gap: "0.6rem" }}>

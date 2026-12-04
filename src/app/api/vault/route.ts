@@ -12,6 +12,8 @@ import {
   updateAccessKeyRecord,
 } from "@/lib/access-control";
 import { getMongoDb, hasMongoDb } from "@/lib/mongo";
+import { probeUpstreamChannel } from "@/lib/leakosint";
+import { getUpstreamHealthSnapshot } from "@/lib/upstream-health";
 import { ALL_OFFER_IDS, sanitizeOffers, type OfferId } from "@/lib/offers";
 
 export const runtime = "nodejs";
@@ -34,7 +36,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const keys = await listAccessKeysWithSessions();
+  const [keys, upstreamHealth] = await Promise.all([listAccessKeysWithSessions(), getUpstreamHealthSnapshot()]);
   let orders: Record<string, unknown>[] = [];
   let referrals: { code: string; signups: number; paidOrders: number; revenueUsd: number }[] = [];
   if (hasMongoDb()) {
@@ -86,6 +88,7 @@ export async function GET(req: NextRequest) {
       keys,
       orders,
       referrals,
+      upstreamHealth,
     },
     { headers: { "Cache-Control": "no-store" } }
   );
@@ -179,11 +182,27 @@ export async function PATCH(req: NextRequest) {
     rotatePasscode?: boolean;
     customPasscode?: string;
     kickAllSessions?: boolean;
+    action?: string;
+    channel?: "app" | "personal";
   };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid JSON." }, { status: 400 });
+  }
+
+  if (body.action === "probeUpstream") {
+    try {
+      const ch = body.channel === "personal" ? "personal" : "app";
+      const probe = await probeUpstreamChannel(ch);
+      const upstreamHealth = await getUpstreamHealthSnapshot();
+      return NextResponse.json({ ok: true, probe, upstreamHealth }, { headers: { "Cache-Control": "no-store" } });
+    } catch (err) {
+      return NextResponse.json(
+        { ok: false, error: err instanceof Error ? err.message : "Probe failed." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
+    }
   }
 
   if (!body.keyId) {

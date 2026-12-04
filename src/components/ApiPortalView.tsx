@@ -21,6 +21,11 @@ interface ApiKeyItem {
   allowedIps?: string[];
   allowedOrigins?: string[];
   monthlySpendLimitUsd?: number | null;
+  creditBalanceUsd?: number | null;
+  billingMode?: "prepaid" | "unlimited" | "account_wallet";
+  runtimeStatus?: string;
+  status?: string;
+  statusReason?: string | null;
   webhookUrl?: string | null;
   id: string;
   name: string;
@@ -467,11 +472,12 @@ export function ApiPortalView({
                             {k.keyPreview}
                           </code>
                           <span className="font-mono" style={{ fontSize: "0.7rem", fontWeight: 700, padding: "0.1rem 0.45rem", borderRadius: "999px", backgroundColor: k.keyType === "unlimited" ? "var(--slate)" : "rgba(46,68,61,0.14)", color: k.keyType === "unlimited" ? "var(--mist)" : "var(--pine)" }}>
-                            {k.keyType.toUpperCase()}
+                            {k.billingMode === "prepaid" ? `PREPAID $${Number(k.creditBalanceUsd ?? 0).toFixed(4)}` : k.keyType.toUpperCase()}
                           </span>
-                          <span style={{ fontSize: "0.72rem", fontWeight: 700, color: k.active ? "var(--pine)" : "var(--slate-muted)" }}>
-                            {k.active ? "Active" : "Paused"}
+                          <span style={{ fontSize: "0.72rem", fontWeight: 700, color: (k.runtimeStatus || (k.active ? "active" : "paused")) === "active" ? "var(--pine)" : "#8C3027" }}>
+                            {(k.runtimeStatus || (k.active ? "active" : "paused")).replace(/_/g, " ").toUpperCase()}
                           </span>
+                          {k.statusReason && <span style={{ fontSize: "0.72rem", color: "var(--slate-muted)" }}>({k.statusReason})</span>}
                         </div>
                         <div className="font-mono" style={{ fontSize: "0.73rem", color: "var(--slate-muted)", display: "flex", gap: "0.85rem", flexWrap: "wrap" }}>
                           <span>Requests: {k.totalRequests}</span>
@@ -491,8 +497,8 @@ export function ApiPortalView({
                         <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} disabled={busy} onClick={() => { if (window.confirm("Rotate this API key? Its current secret will stop working.")) void mutate(() => patchKey(k.id, { rotateSecret: true }, "API secret rotated.")); }}>
                           Rotate
                         </button>
-                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} disabled={busy} onClick={() => { if (!k.active || window.confirm("Pause API access for this key?")) void mutate(() => patchKey(k.id, { active: !k.active }, k.active ? "Key paused." : "Key resumed.")); }}>
-                          {k.active ? "Pause" : "Resume"}
+                        <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} disabled={busy || k.status === "suspended"} onClick={() => { if (!k.active || window.confirm("Pause API access for this key?")) void mutate(() => patchKey(k.id, { active: !k.active }, k.active ? "Key paused." : "Key resumed.")); }}>
+                          {k.status === "suspended" ? "Suspended" : k.active ? "Pause" : "Resume"}
                         </button>
                         <button type="button" className="paper-btn" style={{ fontSize: "0.74rem", padding: "0.26rem 0.55rem" }} disabled={busy} onClick={() => { if (window.confirm("Permanently revoke this API key? This cannot be undone.")) void mutate(() => deleteKey(k.id)); }}>
                           Revoke

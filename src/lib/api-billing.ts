@@ -1,8 +1,15 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { type Db, type ClientSession, MongoServerError } from "mongodb";
 import { getSigningSecret } from "./auth.ts";
-import { reserveKeyCredits, refundKeyCredits } from "./access-control.ts";
-import type { ApiKeyDoc } from "./api-keys.ts";
+import { reserveKeyCredits, refundKeyCredits, type AccessKeyDoc } from "./access-control.ts";
+import {
+  refundStandaloneKeyCredits,
+  reserveStandaloneKeyCredits,
+  resolveKeyRuntimeState,
+  resolveWalletMode,
+  type ApiKeyDoc,
+  type KeyWalletMode,
+} from "./api-keys.ts";
 import { ApiError, invalid, publicFailure } from "./api-http.ts";
 import type { OutboxEvent } from "./api-webhooks.ts";
 import { openSecret, sealSecret } from "./sealed-secret.ts";
@@ -14,6 +21,9 @@ export const monthOf = (date: Date) => date.toISOString().slice(0, 7);
 export function withinCap(key: ApiKeyDoc, usd: number, month: string) {
   const used = key.spendMonth === month ? key.spendMicros ?? 0 : 0;
   return !usd || key.monthlySpendLimitUsd == null || used + micros(usd) <= micros(key.monthlySpendLimitUsd);
+}
+export function withinLifetimeCap(key: Pick<ApiKeyDoc, "lifetimeSpendLimitUsd" | "totalSpentUsd">, usd: number) {
+  return !usd || key.lifetimeSpendLimitUsd == null || micros(key.totalSpentUsd || 0) + micros(usd) <= micros(key.lifetimeSpendLimitUsd);
 }
 
 function canonical(value: unknown): unknown {
@@ -33,7 +43,7 @@ export function operationIdentity(apiKeyId: string, endpoint: string, header: st
 type Identity = ReturnType<typeof operationIdentity>;
 export interface Operation extends Identity {
   ownerId: string; requestId: string; action: string; month: string; reserved: number;
-  balance: number | null; keyType: ApiKeyDoc["keyType"];
+  balance: number | null; keyType: ApiKeyDoc["keyType"]; walletMode?: KeyWalletMode; multiplier?: number;
   state: "running" | "complete"; leaseUntil: Date; expiresAt?: Date;
   status?: number; receipt?: string;
 }
@@ -57,13 +67,16 @@ function replay(row: Operation): Business {
 }
 
 async function settle(db: Db, session: ClientSession, op: Operation, outcome: Business, retailUsd: number) {
-  const charge = op.reserved ? micros(retailUsd) / 1e6 : 0;
+  const effectiveRetail = op.reserved ? Math.round(retailUsd * (op.multiplier ?? 1) * 1e6) / 1e6 : 0;
+  const charge = op.reserved ? micros(effectiveRetail) / 1e6 : 0;
   const refund = (micros(op.reserved) - micros(charge)) / 1e6;
   if (refund < 0 || !Number.isFinite(refund) || charge < 0) throw new Error("Invalid settlement");
   let balance = op.balance;
   const keys = db.collection<ApiKeyDoc>("api_keys");
   if (refund > 0) {
-    balance = await refundKeyCredits(op.ownerId, refund, { db, session });
+    balance = op.walletMode === "standalone" || op.ownerId.startsWith("standalone:")
+      ? await refundStandaloneKeyCredits(op.apiKeyId, refund, { db, session })
+      : await refundKeyCredits(op.ownerId, refund, { db, session });
     await keys.updateOne({ _id: op.apiKeyId, spendMonth: op.month }, { $inc: { spendMicros: -micros(refund) } }, { session });
   }
   const success = outcome.status < 400;
@@ -120,22 +133,47 @@ export async function bill(input: BillInput): Promise<Business & { replayed: boo
       case "abandoned": return { business: await settle(db, session, previous!, interrupted(), 0) };
     }
     const keys = db.collection<ApiKeyDoc>("api_keys");
-    const live = await keys.findOne({ _id: key._id, active: true, keyDigest: key.keyDigest }, { session });
-    if (!live || (live.expiresAt && live.expiresAt <= now)) throw new ApiError(401, "INVALID_API_KEY", "API key is inactive or expired.");
-    let reserved = live.keyType === "metered" && key.ownerKeyId !== "root" && key.ownerKeyId !== "global" ? input.maxUsd : 0;
-    let balance = input.balance;
+    const live = await keys.findOne({ _id: key._id, keyDigest: key.keyDigest }, { session });
+    if (!live) throw new ApiError(401, "INVALID_API_KEY", "API key not found or invalid.");
+    const walletMode = resolveWalletMode(live);
+    let ownerDoc: AccessKeyDoc | null = null;
+    if (walletMode === "owner" && live.ownerKeyId !== "root" && live.ownerKeyId !== "global" && live.ownerKeyId !== "standalone") {
+      ownerDoc = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: live.ownerKeyId }, { session });
+    }
+    const runtime = resolveKeyRuntimeState(live, ownerDoc, now);
+    if (runtime.status !== "active") {
+      throw new ApiError(runtime.errorStatus, runtime.errorCode, runtime.errorMessage, {
+        keyStatus: runtime.status,
+        ...(live.statusReason ? { reason: live.statusReason } : {}),
+        ...(live.expiresAt ? { expiredAt: live.expiresAt.toISOString() } : {}),
+      });
+    }
+    if (live.slidingDurationDays && !live.firstUsedAt) {
+      const slidingExpiry = new Date(+now + live.slidingDurationDays * DAY);
+      await keys.updateOne({ _id: live._id, firstUsedAt: null }, { $set: { firstUsedAt: now, expiresAt: slidingExpiry } }, { session });
+      live.firstUsedAt = now;
+      live.expiresAt = slidingExpiry;
+    }
+    const multiplier = live.priceMultiplier ?? 1;
+    let reserved = walletMode === "unlimited" ? 0 : Math.round(input.maxUsd * multiplier * 1e6) / 1e6;
+    let balance = runtime.balanceUsd;
     const month = monthOf(now);
     if (reserved) {
-      const wallet = await reserveKeyCredits(key.ownerKeyId, reserved, { db, session });
-      if (!wallet.reserved) throw new ApiError(402, "INSUFFICIENT_CREDITS", "Insufficient account balance.", { requiredUsd: reserved, balanceUsd: wallet.remainingCreditsUsd });
+      if (!withinLifetimeCap(live, reserved)) throw new ApiError(402, "LIFETIME_SPEND_LIMIT", "Lifetime spend limit reached.");
+      if (!withinCap(live, reserved, month)) throw new ApiError(402, "MONTHLY_SPEND_LIMIT", "Monthly spend limit reached.");
+      const wallet = walletMode === "standalone"
+        ? await reserveStandaloneKeyCredits(live._id, reserved, { db, session })
+        : await reserveKeyCredits(live.ownerKeyId, reserved, { db, session });
+      if (!wallet.reserved) throw new ApiError(402, "INSUFFICIENT_CREDITS", "Insufficient balance for this request.", { requiredUsd: reserved, balanceUsd: wallet.remainingCreditsUsd });
       balance = wallet.remainingCreditsUsd;
       if (balance === null) reserved = 0;
-      if (!withinCap(live, reserved, month)) throw new ApiError(402, "MONTHLY_SPEND_LIMIT", "Monthly spend limit reached.");
-      const used = live.spendMonth === month ? live.spendMicros ?? 0 : 0;
-      await keys.updateOne({ _id: key._id }, { $set: { spendMonth: month, spendMicros: used + micros(reserved) } }, { session });
+      if (reserved) {
+        const used = live.spendMonth === month ? live.spendMicros ?? 0 : 0;
+        await keys.updateOne({ _id: live._id }, { $set: { spendMonth: month, spendMicros: used + micros(reserved) } }, { session });
+      }
     }
-    const op: Operation = { ...identity, requestId: input.requestId, ownerId: key.ownerKeyId, action: input.action,
-      state: "running", month, keyType: live.keyType, reserved, balance, leaseUntil: new Date(+now + LEASE) };
+    const op: Operation = { ...identity, requestId: input.requestId, ownerId: walletMode === "standalone" ? `standalone:${live._id}` : live.ownerKeyId, action: input.action,
+      state: "running", month, keyType: live.keyType, walletMode, multiplier, reserved, balance, leaseUntil: new Date(+now + LEASE) };
     if (previous) await ops(db).replaceOne({ _id: identity._id }, op, { session });
     else await ops(db).insertOne(op, { session });
     return { op };
@@ -162,7 +200,7 @@ export async function bill(input: BillInput): Promise<Business & { replayed: boo
   try {
     const result = await input.execute();
     const business = await finish({ status: 200, body: result.body }, result.retailUsd);
-    const charged = business.status === 200 && op.reserved ? result.retailUsd : 0;
+    const charged = business.status === 200 && op.reserved ? Math.round(result.retailUsd * (op.multiplier ?? 1) * 1e6) / 1e6 : 0;
     return { ...business, replayed: false, charged, cacheHits: result.cacheHits, cacheItems: result.cacheItems, resultCount: result.resultCount };
   } catch (err) {
     const failure = publicFailure(err);
