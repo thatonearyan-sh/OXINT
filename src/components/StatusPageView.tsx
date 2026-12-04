@@ -24,16 +24,21 @@ interface HealthState {
 export function StatusPageView({ initialHealth }: { initialHealth: HealthState | null }) {
   const [health, setHealth] = useState<HealthState | null>(initialHealth);
   const [refreshing, setRefreshing] = useState(false);
+  const [roundTripMs, setRoundTripMs] = useState<number | null>(null);
+  const [refreshError, setRefreshError] = useState(false);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
+    setRefreshError(false);
+    const started = performance.now();
     try {
       const res = await fetch("/api/health", { cache: "no-store" });
       if (res.ok) {
         setHealth((await res.json()) as HealthState);
-      }
+        setRoundTripMs(Math.round(performance.now() - started));
+      } else { setRefreshError(true); }
     } catch {
-      // ignore transient network glitch
+      setRefreshError(true);
     } finally {
       setRefreshing(false);
     }
@@ -72,6 +77,9 @@ export function StatusPageView({ initialHealth }: { initialHealth: HealthState |
         </div>
 
         <div className="ivory-card" style={{ padding: "1.25rem 1.4rem", display: "grid", gap: "0.7rem" }}>
+          {refreshError && <p role="alert">The latest check failed. Previously displayed information may be out of date.</p>}
+          <p style={{margin:0,fontSize:"0.84rem"}}>This page checks the database connection and configuration, not end-to-end search, payments or email. {roundTripMs !== null && <>This browser’s latest health-check round trip: <strong>{roundTripMs} ms</strong>{health?.dbPingMs != null && <> · database check: <strong>{health.dbPingMs} ms</strong></>}.</>}</p>
+          <p style={{margin:0,fontSize:"0.84rem"}}>Historical uptime is not available until independent monitoring has collected enough checks.</p>
           {!health && <p role="status">Status information is unavailable. Please try again.</p>}
           {rows.map((r) => (
             <div

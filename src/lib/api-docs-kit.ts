@@ -173,6 +173,8 @@ pre{margin:0;background:#1c302b;color:#f5eee1;padding:18px;overflow:auto;max-wid
       <span id="copyNote" class="note"></span>
     </div>
     <div id="endpointDocs" style="display:grid;gap:8px;margin-top:4px;"></div>
+    ${scopes.includes("address_gen") ? '<p class="note">Address fixtures: IN, US, UK, DE, CA, AU and AE. Synthetic data is not verified for delivery; postal codes may be missing or approximate. At 1×, tools cost $0.002 per request, up to 20 addresses.</p><pre>{"action":"address","country":"IN","state":"Jharkhand","city":"Bokaro Steel City","count":2}</pre>' : ''}
+    ${scopes.includes("domain_dns") ? '<p class="note">SSL certificates: POST /v1/enrich with a public domain, no URL or port. At 1×, enrichment is $0.005 per successful unique item, including cached results; custom multipliers apply.</p><pre>{"type":"ssl","value":"example.org"}</pre>' : ''}
     <p class="note">Pass your key via header <code>Authorization: Bearer YOUR_KEY</code> or <code>x-api-key: YOUR_KEY</code>. Include <code>Idempotency-Key</code> (random UUID per logical operation) on billable POSTs so retries never double-charge.</p>
   </section>
 </main>

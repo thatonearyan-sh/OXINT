@@ -23,7 +23,8 @@ const TOOL_CARDS: {
   { id: "pincode", title: "India Pincode", desc: "Post office branches, district STD & zone", tag: "India", requiredOffer: "bank_post" },
   { id: "ip", title: "IP Geo & ASN", desc: "City/country coords, ISP org & ASN routing", tag: "Infra", requiredOffer: "ip_leak" },
   { id: "domain", title: "Domain DNS & RDAP", desc: "A/MX/NS/TXT DNS + registrar & expiry", tag: "Infra", requiredOffer: "domain_dns" },
-  { id: "address", title: "Address Generator", desc: "Country → State → City synthetic persona", tag: "IN/US/UK/DE", requiredOffer: "address_gen" },
+  { id: "ssl", title: "SSL Certificate", desc: "Certificate issuer, names and expiry", tag: "Infra", requiredOffer: "domain_dns" },
+  { id: "address", title: "Address Generator", desc: "Country → State → City synthetic persona", tag: "7 countries", requiredOffer: "address_gen" },
 ];
 
 export function QuickToolsLaunchpad({
@@ -44,7 +45,7 @@ export function QuickToolsLaunchpad({
             Tools &amp; Utilities
           </h2>
           <span style={{ fontSize: "0.84rem", color: "var(--slate-muted)" }}>
-            Six tools for identifiers, networks and test data
+            Tools for identifiers, networks and test data
           </span>
         </div>
         <Link href="/tools" className="paper-btn" style={{ textDecoration: "none", fontSize: "0.8rem" }}>

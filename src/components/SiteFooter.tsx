@@ -32,7 +32,7 @@ export function SiteFooter({ extraLeftSlot, activeHomeTab, onHomeTabSelect, onHo
             <FooterColumnDrawer title="Developers & tools"><Link href="/api-access">API key studio</Link><Link href="/api-docs">API documentation</Link><Link href="/tools/pan-decoder">PAN decoder</Link><Link href="/tools/ifsc-lookup">IFSC lookup</Link><Link href="/tools/pincode-lookup">Pincode lookup</Link><Link href="/tools/domain-dns">DNS &amp; RDAP</Link><Link href="/tools/ip-lookup">IP lookup</Link></FooterColumnDrawer>
           </nav>
           <nav className="premium-footer-group" aria-label="Support and policy links">
-            <FooterColumnDrawer title="Support & policy"><a href={`mailto:${CONTACT.support}`}>{CONTACT.support}</a><a href={`mailto:${CONTACT.partner}`}>{CONTACT.partner}</a><a href={`mailto:${CONTACT.legal}`}>{CONTACT.legal}</a><Link href="/terms">Terms of use</Link><Link href="/privacy">Privacy notice</Link><Link href="/status">Service status</Link><a href={CONTACT.telegramUrl} target="_blank" rel="noopener noreferrer">Telegram ↗</a></FooterColumnDrawer>
+            <FooterColumnDrawer title="Support & policy"><a href={`mailto:${CONTACT.support}`}>{CONTACT.support}</a><a href={`mailto:${CONTACT.partner}`}>{CONTACT.partner}</a><a href={`mailto:${CONTACT.legal}`}>{CONTACT.legal}</a><Link href="/terms">Terms of use</Link><Link href="/privacy">Privacy notice</Link><Link href="/status">Service status</Link><Link href="/changelog">What’s new</Link><a href={CONTACT.telegramUrl} target="_blank" rel="noopener noreferrer">Telegram ↗</a></FooterColumnDrawer>
           </nav>
 
         </div>

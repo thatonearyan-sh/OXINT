@@ -13,8 +13,8 @@ const values = (max: number) => ({ oneOf: [{ type: "string", minLength: 1, maxLe
 const id = { type: "string", pattern: "^req_[0-9a-f]{12}$" };
 const ok = (properties: Record<string, Schema>) => object({ ok: { const: true }, requestId: id, ...properties });
 const scopes = array({ enum: ALL_OFFER_IDS });
-const item = object({ type: { enum: ["ip","domain","ifsc","pincode"] }, value: str });
-const address = object({ action: { const: "address" }, country: { enum: ["IN","US","UK","DE"], default: "IN" }, state: str, city: str, count: { type: "integer", minimum: 1, maximum: 20, default: 3 } }, ["action"]);
+const item = object({ type: { enum: ["ip","domain","ssl","ifsc","pincode"] }, value: str });
+const address = object({ action: { const: "address" }, country: { enum: ["IN","US","UK","DE","CA","AU","AE"], default: "IN" }, state: str, city: str, count: { type: "integer", minimum: 1, maximum: 20, default: 3 } }, ["action"]);
 const windows = object({ perSecond: { const: 3 }, perMinute: { const: 120 }, perHour: { const: 600 }, perDay: { const: 4500 } });
 const generic = { type: "object" };
 const result = object({ query: str, effectiveQuery: str, totalDatabases: int, totalResults: int, billedCostUsd: num, searchTimeSec: num, cached: bool, empty: bool,

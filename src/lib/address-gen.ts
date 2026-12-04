@@ -1,3 +1,5 @@
+import locationData from "../data/locations.ts";
+
 /**
  * Offline Country -> State -> City synthetic address & persona generator.
  * Uses realistic postal ranges, city localities, and phone formatting for test/OPSEC workflows.
@@ -8,7 +10,7 @@ export interface CitySpec {
   localities: string[];
   postalPrefix: string;
   postalRange?: [number, number];
-  postalMode: "in_pin" | "us_zip" | "uk_post" | "de_plz";
+  postalMode: "in_pin" | "us_zip" | "uk_post" | "de_plz" | "data";
   phonePrefix: string;
 }
 
@@ -41,7 +43,7 @@ export interface GeneratedAddress {
   dob: string;
 }
 
-export const ADDRESS_COUNTRIES: CountrySpec[] = [
+const LEGACY_COUNTRIES: CountrySpec[] = [
   {
     code: "IN",
     name: "India",
@@ -219,6 +221,27 @@ export const ADDRESS_COUNTRIES: CountrySpec[] = [
   },
 ];
 
+// Preserve the original supported locations and append attributed CC0 region/city data.
+const extraCountries: CountrySpec[] = [
+  { code: "CA", name: "Canada", firstNames: ["Avery", "Sophie", "Liam", "Maya"], lastNames: ["Martin", "Roy", "Wilson", "Lee"], streets: ["Example Avenue", "Sample Street"], states: [] },
+  { code: "AU", name: "Australia", firstNames: ["Oliver", "Charlotte", "Jack", "Amelia"], lastNames: ["Smith", "Taylor", "Wilson", "Brown"], streets: ["Example Road", "Sample Street"], states: [] },
+  { code: "AE", name: "United Arab Emirates", firstNames: ["Omar", "Noor", "Zayed", "Mariam"], lastNames: ["Hassan", "Ali", "Khan", "Saleh"], streets: ["Example Street", "Sample Road"], states: [] },
+];
+export const ADDRESS_COUNTRIES: CountrySpec[] = [...LEGACY_COUNTRIES, ...extraCountries].map(country => {
+  const data = locationData[country.code as keyof typeof locationData] ?? [];
+  const states = country.states.map(s => ({ ...s, cities: [...s.cities] }));
+  for (const region of data) {
+    let state = states.find(s => s.stateCode === region.stateCode || s.state.toLowerCase() === region.state.toLowerCase());
+    if (!state) { state = { state: region.state, stateCode: region.stateCode, cities: [] }; states.push(state); }
+    for (const [city, postal] of region.cities) {
+      if (!state.cities.some(existing => existing.city.toLowerCase() === city.toLowerCase())) {
+        state.cities.push({ city, localities: ["Test locality"], postalPrefix: postal, postalMode: "data", phonePrefix: "" });
+      }
+    }
+  }
+  return { ...country, states };
+});
+
 function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
@@ -228,6 +251,7 @@ function pick<T>(arr: T[]): T {
 }
 
 function buildPostalCode(spec: CitySpec): string {
+  if (spec.postalMode === "data") return spec.postalPrefix;
   const [low, high] = spec.postalRange || [1, 99];
   const tail = String(randInt(low, high)).padStart(2, "0");
   if (spec.postalMode === "uk_post") {
@@ -238,6 +262,7 @@ function buildPostalCode(spec: CitySpec): string {
 }
 
 function buildPhone(countryCode: string, phonePrefix: string): string {
+  if (!phonePrefix) return "Not provided";
   if (countryCode === "IN") {
     return `${phonePrefix}${String(randInt(10000000, 99999999))}`;
   }

@@ -1,4 +1,5 @@
 import { getJsonCache, setJsonCache } from "./cache.ts";
+import { inspectSsl } from "./ssl-check.ts";
 import {
   classifyIfscBank,
   cleanDomain,
@@ -11,7 +12,7 @@ import {
   validatePincode,
 } from "./india-tools.ts";
 
-export type EnrichKind = "ip" | "domain" | "ifsc" | "pincode";
+export type EnrichKind = "ip" | "domain" | "ifsc" | "pincode" | "ssl";
 
 const CACHE_TTL_24H = 24 * 60 * 60;
 const COMPOUND_SLD_RE = /\.(?:co|org|net|gov|ac|edu)\.[a-z]{2}$/i;
@@ -56,6 +57,11 @@ export function normalizeEnrichTarget(
     }
     return { ok: true, normalized };
   }
+  if (kind === "ssl") {
+    normalized = normalized.toLowerCase();
+    if (!/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(normalized) || normalized.length > 253) return { ok: false, error: "Provide a public domain without a URL, port or path." };
+    return { ok: true, normalized };
+  }
   if (kind === "domain") {
     normalized = cleanDomain(normalized);
     if (!isValidDomain(normalized)) {
@@ -91,7 +97,9 @@ export async function executeEnrichLookup(
 
   let result: Record<string, unknown> | null = null;
 
-  if (kind === "ip") {
+  if (kind === "ssl") {
+    try { result = await inspectSsl(normalized); } catch { return { ok: false, status: 502, error: "Could not inspect this public domain certificate." }; }
+  } else if (kind === "ip") {
     const { status, data } = await fetchJsonWithTimeout(`https://ipwho.is/${encodeURIComponent(normalized)}`);
     const d = data as Record<string, unknown> | null;
     if (status !== 200 || !d || d.success === false) {
@@ -109,6 +117,7 @@ export async function executeEnrichLookup(
       lat: d.latitude,
       lon: d.longitude,
       isp: conn.isp || "—",
+      networkType: conn.type || "Not provided",
       org: conn.org || "—",
       asn: conn.asn ? `AS${conn.asn}` : "—",
       domain: conn.domain || "—",
@@ -230,7 +239,7 @@ export async function executeEnrichLookup(
   }
 
   if (result) {
-    await setJsonCache(cacheKey, result, CACHE_TTL_24H);
+    await setJsonCache(cacheKey, result, kind === "ssl" ? 15 * 60 : CACHE_TTL_24H);
   }
 
   return { ok: true, cached: false, result: result || {} };

@@ -47,7 +47,7 @@ function Playground({ onServerChange }: { onServerChange: (url: string) => void 
   const [input, setInput] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const [output, setOutput] = useState<{ status: number; duration: number; id: string; keyState?: string; json: string; windows: string[] } | null>(null);
+  const [output, setOutput] = useState<{ status: number; duration: number; id: string; timing?: string; keyState?: string; json: string; windows: string[] } | null>(null);
   const [error, setError] = useState("");
   async function execute(e: React.FormEvent) {
     e.preventDefault();
@@ -65,7 +65,7 @@ function Playground({ onServerChange }: { onServerChange: (url: string) => void 
         headers: { Authorization: "Bearer " + key.trim(), ...(body ? { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() } : {}) } });
       const data = await res.json();
       setOutput({ status: res.status, duration: Math.round(performance.now() - start), id: res.headers.get("X-Request-Id") || data.requestId,
-        keyState: data.status && endpoint === "account" ? String(data.status) : data.keyStatus ? String(data.keyStatus) : undefined,
+        timing: res.headers.get("Server-Timing") || undefined, keyState: data.status && endpoint === "account" ? String(data.status) : data.keyStatus ? String(data.keyStatus) : undefined,
         json: JSON.stringify(data, null, 2), windows: ["Second","Minute","Hour","Day"].flatMap(w => {
           const left = res.headers.get("X-RateLimit-Remaining-" + w);
           return left === null ? [] : [left + "/" + res.headers.get("X-RateLimit-Limit-" + w) + " per " + w.toLowerCase()];
@@ -88,6 +88,7 @@ function Playground({ onServerChange }: { onServerChange: (url: string) => void 
       <small>{["tools","enrich","search"].includes(endpoint) ? "Each submission starts a new billable operation at your key’s rate." : "This check is free and outside work rate buckets."}</small>
     </form>{error && <p role="alert">{error}</p>}
     {output && <section aria-label="Response"><p role="status">HTTP {output.status} · {output.duration} ms · <code>{output.id}</code>{output.keyState ? <> · Key status: <strong>{output.keyState.toUpperCase()}</strong></> : null}</p>
+    {output.timing && <p><small>Server timings: <code>{output.timing}</code>. Browser time above includes network and response transfer.</small></p>}
     <div className="entity-chip-wrap">{output.windows.map(w => <span className="entity-chip" key={w}>{w}</span>)}</div><pre>{output.json}</pre></section>}
   </article>;
 }
@@ -101,11 +102,14 @@ export function ApiDocsView() {
       <div className="dev-actions"><Link className="pine-submit-btn" href="/api-access">Open Key Studio</Link>
       <button type="button" className="paper-btn" onClick={() => downloadHtmlKit(activeServer)}>Download Offline Docs Kit (.html)</button>
       <a className="paper-btn" href="/api/v1/openapi.json" download="oxint-openapi.json">Download OpenAPI 3.1 JSON</a><a className="paper-btn" href="#live">Try It Live</a></div></header>
+    <article className="ivory-card dev-card"><h2>Developer toolkit</h2><p>Download the Python, Node.js and PHP SDKs, Node CLI and Postman collection. These use the live API; billable requests may charge your key.</p><div className="dev-actions"><a className="paper-btn" href="/assets/developer/oxint-developer-toolkit.zip" download>Download developer toolkit</a><a className="paper-btn" href="/assets/developer/OXINT.postman_collection.json" download>Download Postman collection</a></div><small>Use environment variables for API keys. See the included README for local installation and usage.</small></article>
+    <article className="ivory-card dev-card"><h2>Address &amp; certificate examples</h2><p>Address fixtures support IN, US, UK, DE, CA, AU and AE. Location lists are selected samples; postal codes may be missing or approximate. These are synthetic fixtures, not delivery addresses.</p><pre>{JSON.stringify({ action: "address", country: "IN", state: "Jharkhand", city: "Bokaro Steel City", count: 2 }, null, 2)}</pre><p>For a certificate, send this to POST /v1/enrich. It uses the existing domain_dns scope; a trusted certificate does not prove a site is safe.</p><pre>{JSON.stringify({ type: "ssl", value: "example.org" }, null, 2)}</pre><p>At 1×, tools cost $0.002 per request (up to 20 addresses); enrichment costs $0.005 per successful unique item, including cache hits. Custom multipliers apply. Unlimited keys have no per-call deduction.</p></article>
     <article className="ivory-card dev-card"><h2>Endpoint reference</h2>
       {Object.entries(endpoints).map(([path, e]) => <details key={path} className="dev-detail"><summary><code>{e.method} /v1/{path}</code> · {e.summary}</summary><p>{e.description}</p></details>)}
     </article><Playground onServerChange={setActiveServer} />
     <article className="ivory-card dev-card"><h2>Requests and retries</h2>
       <p>Rate Guard allows 3 requests per second, 120 per minute, 600 per hour and 4,500 per day. Read the X-RateLimit-Limit and X-RateLimit-Remaining headers for Second, Minute, Hour and Day. A 429 includes Retry-After in seconds.</p>
+      <p>Browser request time includes network and response transfer. The Server-Timing header breaks down server authentication, rate checks, operation and activity recording. It is diagnostic, not an uptime measure.</p>
       <p>{retryContract}</p><p>Set OXINT_KEY in your own environment. Examples default to oxint.vercel.app. Set OXINT_API_BASE to https://api.oxint.in/v1 to use the dedicated domain. Each example generates synthetic address data. Python uses Requests, PHP uses the cURL extension.</p>
       <div className="dev-actions">{(Object.keys(examples) as (keyof typeof examples)[]).map(k => <button className={lang === k ? "pine-submit-btn" : "paper-btn"} aria-pressed={lang === k} key={k} onClick={() => {setLang(k);setNotice("");}}>{k}</button>)}</div>
       <pre>{examples[lang]}</pre><button className="paper-btn" onClick={async () => {

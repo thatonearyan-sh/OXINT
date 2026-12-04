@@ -59,8 +59,12 @@ export function guardV1ApiRequest(endpoint: string, consume: boolean, handle: (c
     let key: ApiKeyDoc | undefined;
     let headers: Record<string, string> = {};
     let body: object;
+    let authMs = 0, limitsMs = 0, operationMs = 0, activityMs = 0;
+    let stage: "auth" | "limits" | "operation" | "none" = "auth";
+    let phase = performance.now();
     try {
       const auth = await authenticateDeveloperApiKey(req);
+      authMs = performance.now() - phase; stage = "none";
       key = auth.apiKey;
       if (!auth.ok) throw new ApiError(auth.status, auth.code, auth.error);
       key = auth.apiKey;
@@ -77,6 +81,7 @@ export function guardV1ApiRequest(endpoint: string, consume: boolean, handle: (c
           ...(key.startsAt ? { startsAt: key.startsAt.toISOString() } : {}),
         });
       }
+      phase = performance.now(); stage = "limits";
       if (!consume) {
         const readRate = await enforceReadRateLimits(key._id);
         if (!readRate.allowed) {
@@ -93,9 +98,15 @@ export function guardV1ApiRequest(endpoint: string, consume: boolean, handle: (c
           limits: effectiveRateWindows(key),
         });
       }
+      limitsMs = performance.now() - phase;
+      phase = performance.now(); stage = "operation";
       body = await handle({ started: start, req, apiKey: key, ownerDoc: auth.ownerDoc, runtime, rateLimit: rate, event });
+      operationMs = performance.now() - phase; stage = "none";
       if (event.replayed) headers["X-Idempotent-Replay"] = "true";
     } catch (err) {
+      if (stage === "auth") authMs = performance.now() - phase;
+      else if (stage === "limits") limitsMs = performance.now() - phase;
+      else if (stage === "operation") operationMs = performance.now() - phase;
       const failure = publicFailure(err);
       event.status = failure.status;
       Object.assign(headers, failure.headers);
@@ -105,9 +116,12 @@ export function guardV1ApiRequest(endpoint: string, consume: boolean, handle: (c
       event.durationMs = Math.round(performance.now() - start);
       const entryType = endpoint === "search" ? "search" : endpoint === "enrich" ? "enrich" : "tool";
       const display = event.action + (event.itemCount ? " (" + event.itemCount + " items)" : "");
+      const activityStart = performance.now();
       await recordUserActivity({ ownerKeyId: key.ownerKeyId, clientId: key.clientId, entryType, source: "api", apiKeyId: key._id,
         action: event.action, queryDisplay: display, rawQuery: "", cacheHits: event.cacheHits, totalResults: event.totalResults, billedCostUsd: event.billedCostUsd, telemetry: event }).catch(() => undefined);
+      activityMs = performance.now() - activityStart;
     }
+    headers["Server-Timing"] = `auth;dur=${authMs.toFixed(1)}, limits;dur=${limitsMs.toFixed(1)}, operation;dur=${operationMs.toFixed(1)}, activity;dur=${activityMs.toFixed(1)}, total;dur=${(performance.now() - start).toFixed(1)}`;
     return apiResponse(id, body, event.status, headers);
   };
 }

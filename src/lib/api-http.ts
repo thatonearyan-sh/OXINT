@@ -31,7 +31,7 @@ export async function jsonObject(req: Request) {
 export const requestId = () => "req_" + Array.from(crypto.getRandomValues(new Uint8Array(6)), n => n.toString(16).padStart(2, "0")).join("");
 export const windowNames = ["Second", "Minute", "Hour", "Day"] as const;
 export const rateHeaders = windowNames.flatMap(w => ["X-RateLimit-Limit-" + w, "X-RateLimit-Remaining-" + w]);
-export const exposedHeaders = ["X-Request-Id", ...rateHeaders, "Retry-After", "X-Idempotent-Replay"];
+export const exposedHeaders = ["X-Request-Id", ...rateHeaders, "Retry-After", "X-Idempotent-Replay", "Server-Timing"];
 
 export function apiResponse(id: string, data: object | null, status = 200, extra: HeadersInit = {}) {
   const headers = new Headers(extra);

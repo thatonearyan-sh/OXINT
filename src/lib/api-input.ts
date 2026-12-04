@@ -68,7 +68,7 @@ export function runTool(input: ReturnType<typeof toolInput>) {
   return { body: { ok: true, action: input.action, results }, retailUsd: 0.002, resultCount: results.filter(r => r.ok).length };
 }
 
-export const enrichScopes: Record<EnrichKind, OfferId> = { domain: "domain_dns", ip: "ip_leak", ifsc: "bank_post", pincode: "bank_post" };
+export const enrichScopes: Record<EnrichKind, OfferId> = { domain: "domain_dns", ssl: "domain_dns", ip: "ip_leak", ifsc: "bank_post", pincode: "bank_post" };
 export function enrichInput(body: Record<string, unknown>) {
   const batch = "items" in body;
   if (batch && ("type" in body || "value" in body)) invalid("Choose a single lookup or an items array.");

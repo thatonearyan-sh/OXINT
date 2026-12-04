@@ -106,7 +106,7 @@ export const MAIN_FAQS: FaqItem[] = [
     category: "Developer API",
     question: "How do Metered ($1) and Unlimited ($40–$199) API keys work?",
     answer:
-      "You can create API keys and choose which services each key can use. Metered keys cost $1 from your wallet (waived on Yearly/Lifetime free slots) and charge per API call from your account balance ($10 = 750 searches, $0.005/enrich, $0.002/tool). Unlimited API keys ($40/1M, $75/3M, $129/6M, $199/1Y) deduct zero per-call balance during their active duration.",
+      "You can create API keys and choose which services each key can use. Metered keys cost $1 from your wallet (waived on Yearly/Lifetime free slots) and charge per API call from your account balance ($10 = 750 searches, $0.005 per successful unique enrichment item, $0.002 per tool request, at 1×). Unlimited API keys ($40/1M, $75/3M, $129/6M, $199/1Y) deduct zero per-call balance during their active duration.",
   },
   {
     category: "Developer API",

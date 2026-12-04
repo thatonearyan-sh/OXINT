@@ -34,16 +34,16 @@ export async function POST(req: NextRequest) {
     const body = (await req.json()) as { type?: string; value?: string; bypassCache?: boolean };
     const kind = body.type as EnrichKind;
     const rawVal = typeof body.value === "string" ? body.value.trim() : "";
-    if (!rawVal || !["ip", "domain", "ifsc", "pincode"].includes(kind)) {
+    if (!rawVal || !["ip", "domain", "ssl", "ifsc", "pincode"].includes(kind)) {
       return NextResponse.json(
-        { ok: false, error: "Provide valid type (ip|domain|ifsc|pincode) and value." },
+        { ok: false, error: "Provide valid type (ip|domain|ssl|ifsc|pincode) and value." },
         { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
 
     if (ctx.role === "key") {
       const requiredScope =
-        kind === "ip" ? "ip_leak" : kind === "domain" ? "domain_dns" : "bank_post";
+        kind === "ip" ? "ip_leak" : (kind === "domain" || kind === "ssl") ? "domain_dns" : "bank_post";
       if (!ctx.allowedOffers.includes(requiredScope)) {
         return NextResponse.json(
           { ok: false, error: `Your access plan does not include ${kind.toUpperCase()} enrichment.` },

@@ -28,3 +28,15 @@ test("generateSyntheticAddresses produces valid US and UK city/postal structures
   assert.equal(uk.city, "London");
   assert.match(uk.postalCode, /^SW1A \d[A-Z]{2}$/);
 });
+
+test("expanded location coverage includes all Indian states and UTs and seven countries", async () => {
+  const { ADDRESS_COUNTRIES } = await import("./address-gen.ts");
+  assert.deepEqual(ADDRESS_COUNTRIES.map(c => c.code), ["IN","US","UK","DE","CA","AU","AE"]);
+  const india = ADDRESS_COUNTRIES.find(c => c.code === "IN")!;
+  assert.equal(india.states.length, 36);
+  assert(india.states.find(s => s.state === "Jharkhand")?.cities.some(c => c.city === "Bokaro Steel City"));
+  for (const c of ADDRESS_COUNTRIES) for (const state of c.states) assert(state.cities.length > 0, c.code + ":" + state.state);
+  const result = generateSyntheticAddresses({countryCode:"IN", stateName:"Jharkhand", cityName:"Bokaro Steel City",count:1})[0];
+  assert.equal(result.city, "Bokaro Steel City");
+  assert.equal(result.postalCode, "827013");
+});

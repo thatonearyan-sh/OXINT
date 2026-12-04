@@ -487,7 +487,7 @@ export function PricingCatalogView({
               <div style={{ display: "grid", gap: "0.25rem", maxInlineSize: "660px" }}>
                 <strong style={{ fontSize: "1.1rem" }}>Metered API Key — ${METERED_API_KEY_FEE_USD} Key Creation</strong>
                 <span style={{ fontSize: "0.84rem", color: "var(--slate-muted)" }}>
-                  Choose which services your key can use. Metered searches cost about $0.01333 each (750 for $10); other services have their own rates. Yearly and Lifetime passes include free key slots.
+                  Choose which services your key can use. Metered searches cost about $0.01333 each (750 for $10). At the standard 1× rate, enrichment is $0.005 per successful unique item (including cached results), and tools are $0.002 per request, including up to 20 synthetic addresses. Key-specific multipliers may apply. Yearly and Lifetime passes include free key slots.
                 </span>
               </div>
               <Link href="/api-access" className="pine-submit-btn" style={{ textDecoration: "none" }}>

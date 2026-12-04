@@ -10,7 +10,7 @@ import { analyzePan, AY_REFERENCE_ITEMS, HOLDER_TYPES, type PanParseOutcome } fr
 import { CleanSelect } from "./CleanSelect";
 import { ChevronDownIcon, CloseIcon, CopyIcon, DocumentIcon, GlobeIcon, LayersIcon, LocationIcon, PivotIcon, SearchIcon } from "./Icons";
 
-export type ToolboxTab = "pan" | "gstin" | "upi" | "rc" | "ifsc" | "pincode" | "ip" | "domain" | "address";
+export type ToolboxTab = "pan" | "gstin" | "upi" | "rc" | "ifsc" | "pincode" | "ip" | "domain" | "ssl" | "ssl" | "address";
 
 // Future utility toggles: keep implementations intact and toggle visibility here.
 export const ENABLED_TOOLS: Record<ToolboxTab, boolean> = {
@@ -19,6 +19,7 @@ export const ENABLED_TOOLS: Record<ToolboxTab, boolean> = {
   pincode: true,
   ip: true,
   domain: true,
+  ssl: true,
   address: true,
   gstin: false,
   upi: false,
@@ -29,7 +30,7 @@ function offerRequiredForTool(tab: ToolboxTab): OfferId | null {
   if (tab === "pan") return "pan_decoder";
   if (tab === "ifsc" || tab === "pincode") return "bank_post";
   if (tab === "ip") return "ip_leak";
-  if (tab === "domain") return "domain_dns";
+  if (tab === "domain" || tab === "ssl") return "domain_dns";
   if (tab === "address") return "address_gen";
   return null;
 }
@@ -132,6 +133,7 @@ const TOOL_TABS: { id: ToolboxTab; label: string; offline: boolean; placeholder:
       { label: "vercel.com", value: "vercel.com" },
     ],
   },
+  { id: "ssl", label: "SSL certificate", offline: false, placeholder: "example.org", samples: [{ label: "example.org", value: "example.org" }] },
   {
     id: "address",
     label: "Address Gen",
@@ -172,9 +174,12 @@ export function PanAnalyzerView({
   const [addrState, setAddrState] = useState("Maharashtra");
   const [addrCity, setAddrCity] = useState("Mumbai");
   const [addrCount, setAddrCount] = useState(1);
-  const [generatedAddresses, setGeneratedAddresses] = useState<GeneratedAddress[]>(() =>
-    generateSyntheticAddresses({ countryCode: "IN", stateName: "Maharashtra", cityName: "Mumbai", count: 1 })
-  );
+  const [addrStateFilter, setAddrStateFilter] = useState("");
+  const [addrCityFilter, setAddrCityFilter] = useState("");
+  const [generatedAddresses, setGeneratedAddresses] = useState<GeneratedAddress[]>([]);
+  useEffect(() => {
+    setGeneratedAddresses(generateSyntheticAddresses({ countryCode: "IN", stateName: "Maharashtra", cityName: "Mumbai", count: 1 }));
+  }, []);
 
   const [enrichLoading, setEnrichLoading] = useState(false);
   const [enrichError, setEnrichError] = useState<string | null>(null);
@@ -274,7 +279,16 @@ export function PanAnalyzerView({
     }
   }
 
-  async function runNetworkEnrich(kind: "ifsc" | "pincode" | "ip" | "domain", value: string) {
+  function downloadAddresses(format: "csv" | "json") {
+    const fields: (keyof GeneratedAddress)[] = ["fullName", "streetAddress", "locality", "city", "state", "stateCode", "postalCode", "country", "countryCode", "phone", "dob"];
+    const csvCell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const content = format === "json" ? JSON.stringify(generatedAddresses, null, 2) : [fields.join(","), ...generatedAddresses.map(a => fields.map(key => csvCell(a[key])).join(","))].join("\n");
+    const url = URL.createObjectURL(new Blob([content], { type: format === "json" ? "application/json" : "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = `oxint-test-addresses.${format}`;
+    document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function runNetworkEnrich(kind: "ifsc" | "pincode" | "ip" | "domain" | "ssl", value: string) {
     const clean = value.trim();
     if (!clean) return;
     setEnrichLoading(true);
@@ -380,6 +394,7 @@ export function PanAnalyzerView({
             pincode: { subtitle: "Find post offices, district and postal circle for an Indian PIN.", icon: <LocationIcon width={16} height={16} /> },
             ip: { subtitle: "Explore approximate location, network, ISP and ASN for an IP.", icon: <PivotIcon width={16} height={16} /> },
             domain: { subtitle: "Inspect DNS records and available domain registration details.", icon: <GlobeIcon width={16} height={16} /> },
+            ssl: { subtitle: "Inspect a public domain certificate and its expiry.", icon: <GlobeIcon width={16} height={16} /> },
             address: { subtitle: "Generate synthetic addresses for development and testing.", icon: <LayersIcon width={16} height={16} /> },
             gstin: { subtitle: "State & PAN check", icon: <DocumentIcon width={16} height={16} /> },
             upi: { subtitle: "PSP & handle lookup", icon: <GlobeIcon width={16} height={16} /> },
@@ -438,7 +453,7 @@ export function PanAnalyzerView({
                   setLiveValue(s.value);
                   inputRef.current?.focus();
                   if (!currentTabMeta.offline) {
-                    void runNetworkEnrich(activeTool as "ifsc" | "pincode" | "ip" | "domain", s.value);
+                    void runNetworkEnrich(activeTool as "ifsc" | "pincode" | "ip" | "domain" | "ssl", s.value);
                   }
                 }}
               >
@@ -452,7 +467,7 @@ export function PanAnalyzerView({
             onSubmit={(e) => {
               e.preventDefault();
               if (!currentTabMeta.offline) {
-                void runNetworkEnrich(activeTool as "ifsc" | "pincode" | "ip" | "domain", liveValue);
+                void runNetworkEnrich(activeTool as "ifsc" | "pincode" | "ip" | "domain" | "ssl", liveValue);
               }
             }}
           >
@@ -952,9 +967,9 @@ export function PanAnalyzerView({
                 <div className="record-fields-grid">
                   {Object.entries(enrichResult).map(([k, v]) => (
                     <div key={k} className="field-pill">
-                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--slate-subtle)", textTransform: "uppercase" }}>{k}</span>
+                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--slate-subtle)", textTransform: "uppercase" }}>{k.replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
                       <span className="font-mono" style={{ fontSize: "0.82rem", overflowWrap: "anywhere" }}>
-                        {typeof v === "boolean" ? (v ? "Yes" : "No") : String(v ?? "—")}
+                        {Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v ?? "—")}
                       </span>
                     </div>
                   ))}
@@ -967,7 +982,7 @@ export function PanAnalyzerView({
 
       {/* ──────────── COUNTRY -> STATE -> CITY RANDOM ADDRESS GENERATOR ──────────── */}
       {activeTool === "address" && (
-        <div style={{ display: "grid", gap: "1rem" }}>
+        <div className="address-workbench" style={{ display: "grid", gap: "1rem" }}>
           <div className="ivory-card" style={{ padding: "1.25rem 1.4rem", display: "grid", gap: "1rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.65rem", alignItems: "center" }}>
@@ -978,6 +993,7 @@ export function PanAnalyzerView({
                   options={ADDRESS_COUNTRIES.map((c) => ({ value: c.code, label: `${c.name} (${c.code})` }))}
                   onChange={(nextCountry) => {
                     setAddrCountry(nextCountry);
+                    setAddrStateFilter(""); setAddrCityFilter("");
                     const cObj = ADDRESS_COUNTRIES.find((c) => c.code === nextCountry) || ADDRESS_COUNTRIES[0];
                     const firstState = cObj.states[0];
                     const firstCity = firstState.cities[0];
@@ -993,13 +1009,15 @@ export function PanAnalyzerView({
                     );
                   }}
                 />
+                <label style={{fontSize:"0.75rem",fontWeight:700}}>Find state / region<input className="ivory-input" type="search" value={addrStateFilter} onChange={e => setAddrStateFilter(e.target.value)} placeholder="Filter regions" /></label>
                 <CleanSelect
                   id="addr-state"
                   label="State"
                   value={currentStateSpec.state}
-                  options={currentCountrySpec.states.map((s) => ({ value: s.state, label: s.state }))}
+                  options={currentCountrySpec.states.filter((s) => !addrStateFilter || s.state.toLowerCase().includes(addrStateFilter.toLowerCase()) || s.state === currentStateSpec.state).map((s) => ({ value: s.state, label: s.state }))}
                   onChange={(nextState) => {
                     setAddrState(nextState);
+                    setAddrCityFilter("");
                     const sObj = currentCountrySpec.states.find((s) => s.state === nextState) || currentCountrySpec.states[0];
                     const firstCity = sObj.cities[0];
                     setAddrCity(firstCity.city);
@@ -1013,11 +1031,12 @@ export function PanAnalyzerView({
                     );
                   }}
                 />
+                <label style={{fontSize:"0.75rem",fontWeight:700}}>Find city<input className="ivory-input" type="search" value={addrCityFilter} onChange={e => setAddrCityFilter(e.target.value)} placeholder="Filter cities" /></label>
                 <CleanSelect
                   id="addr-city"
                   label="City"
                   value={currentStateSpec.cities.find((c) => c.city === addrCity)?.city || currentStateSpec.cities[0].city}
-                  options={currentStateSpec.cities.map((c) => ({ value: c.city, label: c.city }))}
+                  options={currentStateSpec.cities.filter((c) => !addrCityFilter || c.city.toLowerCase().includes(addrCityFilter.toLowerCase()) || c.city === addrCity).map((c) => ({ value: c.city, label: c.city }))}
                   onChange={(nextCity) => {
                     setAddrCity(nextCity);
                     setGeneratedAddresses(
@@ -1038,12 +1057,15 @@ export function PanAnalyzerView({
                     { value: 1, label: "1" },
                     { value: 5, label: "5" },
                     { value: 10, label: "10" },
+                    { value: 20, label: "20" },
                   ]}
                   onChange={(n) => setAddrCount(n)}
                 />
               </div>
 
-              <div style={{ display: "flex", gap: "0.45rem" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                <button type="button" className="paper-btn" onClick={() => downloadAddresses("csv")}>Download CSV</button>
+                <button type="button" className="paper-btn" onClick={() => downloadAddresses("json")}>Download JSON</button>
                 <button
                   type="button"
                   className="paper-btn"
@@ -1080,7 +1102,7 @@ export function PanAnalyzerView({
                     {addr.fullName}
                   </strong>
                   <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-                    {addr.countryCode === "IN" && visibleToolTabs.some((t) => t.id === "pincode") && (
+                    {addr.countryCode === "IN" && addr.postalCode && visibleToolTabs.some((t) => t.id === "pincode") && (
                       <button
                         type="button"
                         className="paper-btn"
@@ -1117,13 +1139,13 @@ export function PanAnalyzerView({
                     ["Locality", addr.locality],
                     ["City", addr.city],
                     ["State", `${addr.state} (${addr.stateCode})`],
-                    ["Postal / ZIP / PIN", addr.postalCode],
+                    ["Postal / ZIP / PIN", addr.postalCode || "Not provided"],
                     ["Country", addr.country],
                     ["Phone", addr.phone],
                     ["DOB", addr.dob],
                   ].map(([k, v]) => (
                     <div key={k} className="field-pill">
-                      <span style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "var(--slate-subtle)" }}>{k}</span>
+                      <span style={{ fontSize: "0.68rem", fontWeight: 700, textTransform: "uppercase", color: "var(--slate-subtle)" }}>{k.replace(/([a-z])([A-Z])/g, "$1 $2")}</span>
                       <span className="font-mono" style={{ fontSize: "0.82rem" }}>{v}</span>
                     </div>
                   ))}
@@ -1133,7 +1155,7 @@ export function PanAnalyzerView({
           </div>
 
           <p style={{ margin: 0, fontSize: "0.76rem", color: "var(--slate-subtle)" }}>
-            Synthetic persona &amp; address formats for testing only.
+            Synthetic details for testing only; not verified for delivery. Postal codes can be missing or approximate. Phone values may resemble real numbers. Location data: Wikidata / mindstellar (CC0).
           </p>
         </div>
       )}
