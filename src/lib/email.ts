@@ -118,7 +118,6 @@ export async function sendWelcomeRegistrationEmail(params: {
   const siteUrl = getSiteUrl();
   const safeName = escapeHtml(params.fullName || "Investigator");
   const safeCid = escapeHtml(params.clientId);
-  const safeCode = escapeHtml(params.passcode);
 
   const html = renderEmailShell({
     eyebrow: "OXINT ACCOUNT READY",
@@ -129,7 +128,7 @@ export async function sendWelcomeRegistrationEmail(params: {
       <p style="margin:0 0 14px;">Hi ${safeName}, your free ${BRAND.name} Explorer workspace is active with <strong>${params.dailyFreeLimit} daily searches</strong> across core lookup modules and verification tools.</p>
       <div style="background:#F5F1E8;border:1px solid #DFD9CC;border-radius:10px;padding:14px 16px;font-family:monospace;font-size:13px;">
         <div><strong>Client ID:</strong> ${safeCid}</div>
-        <div style="margin-top:6px;"><strong>Passcode:</strong> ${safeCode}</div>
+
       </div>
       <p style="margin:14px 0 0;color:#52616B;font-size:13px;">Keep this passcode safe — you can unlock higher daily limits, 25x Batch, Exports, Time Passes ($14–$69), or Developer API keys anytime using your same account.</p>
     `,
@@ -138,7 +137,6 @@ export async function sendWelcomeRegistrationEmail(params: {
   const text = [
     `Welcome to ${BRAND.name}, ${params.fullName}`,
     `Client ID: ${params.clientId}`,
-    `Passcode: ${params.passcode}`,
     `Daily Free Allowance: ${params.dailyFreeLimit} lookups/day`,
     `Workspace: ${siteUrl}`,
     `Support: ${CONTACT.support} | ${CONTACT.telegramLabel}`,
@@ -146,7 +144,7 @@ export async function sendWelcomeRegistrationEmail(params: {
 
   return sendResendEmail({
     to: params.to,
-    subject: `Your OXINT Access Passcode (${params.clientId})`,
+    subject: `Your OXINT account (${params.clientId})`,
     html,
     text,
   });

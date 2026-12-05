@@ -53,6 +53,8 @@ export interface SessionDoc {
   role: SessionRole;
   userAgentShort: string;
   ipHash: string;
+  credentialDigest?: string;
+  sessionKind?: "cli";
   createdAt: Date;
   lastSeenAt: Date;
   expiresAt: Date;
@@ -61,6 +63,7 @@ export interface SessionDoc {
 export interface SessionContext {
   authenticated: boolean;
   kicked?: boolean;
+  sessionKind?: "cli";
   sessionId?: string;
   keyId?: string;
   clientId?: string;
@@ -269,6 +272,7 @@ export async function authenticateWithPasscode(params: {
   forceEvict?: boolean;
   ip?: string;
   userAgent?: string;
+  sessionKind?: "cli";
 }): Promise<PasscodeLoginResult> {
   const raw = params.passcode.trim();
   const suppliedClientId = normalizeClientId(params.clientId);
@@ -413,6 +417,8 @@ export async function authenticateWithPasscode(params: {
     role: "key",
     userAgentShort: uaShort,
     ipHash,
+    credentialDigest: keyDoc.codeDigest,
+    ...(params.sessionKind ? { sessionKind: params.sessionKind } : {}),
     createdAt: now,
     lastSeenAt: now,
     expiresAt,
@@ -469,11 +475,11 @@ export async function resolveSessionFromToken(token?: string | null): Promise<Se
 
     if (parsed.r === "key") {
       const keyDoc = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: parsed.kid });
-      if (!keyDoc || !keyDoc.active || (keyDoc.expiresAt && keyDoc.expiresAt.getTime() <= now.getTime())) {
+      if (!keyDoc || !keyDoc.active || (liveSess.credentialDigest && liveSess.credentialDigest !== keyDoc.codeDigest) || (keyDoc.expiresAt && keyDoc.expiresAt.getTime() <= now.getTime())) {
         await db.collection<SessionDoc>("sessions").deleteOne({ _id: parsed.sid }).catch(() => undefined);
         return makeAnonContext(true);
       }
-      return buildKeySessionContext(keyDoc, parsed.sid);
+      return { ...buildKeySessionContext(keyDoc, parsed.sid), ...(liveSess.sessionKind === "cli" ? { sessionKind: "cli" as const } : {}) };
     }
 
     return makeSystemContext(parsed.r, parsed.sid, parsed.kid);
@@ -488,17 +494,15 @@ export async function resolveSessionFromToken(token?: string | null): Promise<Se
 
 export async function resolveSessionFromRequest(req: NextRequest): Promise<SessionContext> {
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  if (token) return resolveSessionFromToken(token);
-
   const authHeader = req.headers.get("authorization");
-  if (authHeader?.startsWith("Bearer ")) {
-    const bearer = authHeader.slice(7).trim();
-    if (verifyControlPasscode(bearer)) return makeSystemContext("root");
-    if (verifyPasscode(bearer)) return makeSystemContext("std");
-    return resolveSessionFromToken(bearer);
-  }
-
-  return makeAnonContext(false);
+  const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token && bearer && verifyControlPasscode(bearer)) return makeSystemContext("root");
+  if (!token && bearer && verifyPasscode(bearer)) return makeSystemContext("std");
+  if (!token && !bearer) return makeAnonContext(false);
+  const context = await resolveSessionFromToken(token || bearer);
+  // A CLI session only permits the free-account CLI routes; it cannot manage keys or use web billing.
+  if (context.sessionKind === "cli" && req.nextUrl.pathname !== "/api/cli/search") return makeAnonContext(false);
+  return context;
 }
 
 export async function revokeSessionByToken(token?: string | null): Promise<void> {
@@ -888,6 +892,7 @@ export async function registerFreeClientAccount(params: {
     _id: sid,
     keyId: created.key._id,
     role: "key",
+    credentialDigest: digestAccessPasscode(created.passcode),
     userAgentShort: (params.userAgent || "browser").slice(0, 80),
     ipHash: hashIp(params.ip || "local"),
     createdAt: now,

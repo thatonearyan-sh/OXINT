@@ -643,7 +643,7 @@ export function PasscodeGate({
                               setRecoverError(userFacingError(d.error, "Recovery is temporarily unavailable. Please try again.", r.status));
                               setRecoverReset((n) => n + 1);
                             } else {
-                              setRecoverResult(d.message || "If an account matches, recovery details have been sent.");
+                              setRecoverResult(d.message || "Recovery link sent. Check your email.");
                             }
                           } catch {
                             setRecoverError("Network error requesting recovery.");
@@ -652,7 +652,7 @@ export function PasscodeGate({
                           }
                         }}
                       >
-                        {recoverLoading ? "Sending..." : "Email Fresh Passcode"}
+                        {recoverLoading ? "Sending..." : "Send Recovery Link"}
                       </button>
                     </div>
                   )}

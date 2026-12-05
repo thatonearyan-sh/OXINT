@@ -21,6 +21,9 @@ async function ensureIndexes(db: Db): Promise<void> {
   ]);
   await Promise.allSettled([
     db.collection("sessions").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection("account_recovery").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection("free_signup_networks").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    db.collection("free_signup_emails").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection("sessions").createIndex({ keyId: 1, createdAt: 1 }),
     db.collection("access_keys").createIndex({ codeDigest: 1 }, { unique: true }),
     db.collection("access_keys").createIndex({ clientId: 1 }, { unique: true, sparse: true }),

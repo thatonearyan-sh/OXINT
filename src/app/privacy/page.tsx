@@ -26,10 +26,10 @@ export default async function PrivacyPage() {
             When you register, we collect your name and email and create a Client ID. We store protected representations of passcodes and API keys; the original values are not stored in plain text after they are issued.
           </p>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
-            <strong>Account activity &amp; security:</strong> Your signed-in searches, tool lookups, saved records and account balances are available across your allowed devices. We also use hashed network identifiers to limit excessive requests and help prevent abuse.
+            <strong>Account activity &amp; security:</strong> Your signed-in searches, tool lookups, saved records and account balances are available across your allowed devices. We also use protected network identifiers to limit excessive requests and free-account signups. Signup-limit records are retained for approximately 31 days.
           </p>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
-            <strong>Emails &amp; privacy requests:</strong> Payment receipts, passcode backups, and API alerts are sent solely to your registered address. For deletion requests or legal data inquiries email{" "}
+            <strong>Emails &amp; privacy requests:</strong> We use your email for account messages, recovery links, payment receipts and API alerts. Recovery emails contain a link, not the new passcode. For deletion requests or legal data inquiries email{" "}
             <a href={`mailto:${CONTACT.legal}`} style={{ color: "var(--pine)", fontWeight: 600 }}>{CONTACT.legal}</a> or{" "}
             <a href={`mailto:${CONTACT.support}`} style={{ color: "var(--pine)", fontWeight: 600 }}>{CONTACT.support}</a>.
           </p>

@@ -2,7 +2,7 @@ export class OxintError extends Error {
   constructor(message, status = null, code = null, requestId = null) { super(message); this.name = "OxintError"; Object.assign(this, { status, code, requestId }); }
 }
 export class Oxint {
-  constructor({ apiKey, baseUrl = "https://oxint.vercel.app/api/v1", timeoutMs = 65000 }) {
+  constructor({ apiKey, baseUrl = process.env.OXINT_API_BASE_URL || "https://oxint.vercel.app/api/v1", timeoutMs = 65000 }) {
     if (!apiKey || typeof apiKey !== "string") throw new Error("An API key is required");
     const url = new URL(baseUrl);
     if (url.username || url.password || url.search || url.hash || !(url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))) throw new Error("Use an HTTPS API base URL (HTTP is allowed for local tests)");

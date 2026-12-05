@@ -1,0 +1,15 @@
+# OXINT for Node.js
+
+OXINT API v1 client and account CLI for Node.js 18+. Created by [@thatonearyan](https://t.me/thatonearyan).
+
+The CLI uses an account passcode, not an API key. Run `oxint login`, then `oxint status`, `oxint search "your query"`, `oxint get-key` or `oxint logout`. Run `oxint --help` for help. Login requires a secure system credential store. CLI search uses the account's shared free allowance and will not silently charge paid credits. The account CLI requires a server supporting the upgraded CLI routes.
+
+For programmatic API access, obtain an API key from [OXINT API access](https://oxint.vercel.app/api-access). Live API requests can incur charges.
+
+```js
+import { Oxint } from 'oxint';
+const client = new Oxint({ apiKey: process.env.OXINT_API_KEY });
+console.log(await client.account());
+```
+
+SDK methods include account, health, usage, estimate, search, enrich and tools. Billable methods support optional idempotency keys. Successful SDK responses include a separate `oxintAttribution` field; existing response fields are preserved. `OXINT_API_BASE_URL` selects the SDK API base and `OXINT_SITE_URL` selects the CLI site origin. Use HTTPS except for localhost testing.

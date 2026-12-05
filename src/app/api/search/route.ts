@@ -98,6 +98,8 @@ export async function POST(req: NextRequest) {
 
     if (quotaAttempt.consumed) {
       usedFreeUnits = units;
+    } else if (body.cliFreeOnly === true) {
+      return NextResponse.json({ok:false,code:"FREE_QUOTA_EXHAUSTED",error:"Daily free allowance finished. It resets at midnight UTC.",dailyFreeRemaining,dailyFreeLimit},{status:402,headers:{"Cache-Control":"no-store"}});
     } else if (ctx.creditsUsd !== null) {
       const retailTotal =
         Math.round(

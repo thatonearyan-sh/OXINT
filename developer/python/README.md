@@ -25,3 +25,9 @@ Available methods: `account`, `health`, `usage`, `estimate`, `search`, `enrich`,
 [OXINT API documentation](https://oxint.vercel.app/api-docs)
 
 Successful SDK responses include `oxintAttribution: "https://t.me/thatonearyan"` as a separate top-level field. Original API fields are not changed; if the API already returns that field, its value is preserved. This attribution is added by the SDK, not the API server.
+
+## Command line
+
+After installation run `oxint login` to open the OXINT sign-in page and paste your account passcode in the terminal. `oxint status` shows your account allowance, `oxint search "your query"` uses a shared free lookup, `oxint get-key` opens API-key plans and `oxint logout` signs out. Use `oxint --help` or `oxint search --help` for help. The CLI requires an available secure operating-system credential store; it does not silently save sessions in plain text. Account login is separate from developer API keys. The account CLI requires an OXINT server version supporting the CLI routes.
+
+For a different deployment, `OXINT_SITE_URL` selects the CLI website origin, and `OXINT_API_BASE_URL` sets the SDK API base URL. Use HTTPS except for local tests.

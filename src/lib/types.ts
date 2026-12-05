@@ -8,6 +8,7 @@ export interface SearchRequestBody {
   mode?: QueryMode;
   keyMode?: KeyMode;
   bypassCache?: boolean;
+  cliFreeOnly?: boolean;
 }
 
 export interface NormalizedDatabaseResult {

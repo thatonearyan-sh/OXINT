@@ -3,7 +3,8 @@ namespace Oxint;
 class Client {
     private string $apiKey;
     private string $baseUrl;
-    public function __construct(string $apiKey, string $baseUrl = 'https://oxint.vercel.app/api/v1', int $timeout = 65) {
+    public function __construct(string $apiKey, ?string $baseUrl = null, int $timeout = 65) {
+        $baseUrl = $baseUrl ?? (getenv('OXINT_API_BASE_URL') ?: 'https://oxint.vercel.app/api/v1');
         if ($apiKey === '') throw new \InvalidArgumentException('An API key is required');
         $url = parse_url($baseUrl);
         if (!$url || empty($url['host']) || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment']) || !(($url['scheme'] ?? '') === 'https' || (($url['scheme'] ?? '') === 'http' && in_array($url['host'], ['localhost','127.0.0.1','[::1]'], true)))) throw new \InvalidArgumentException('Use HTTPS except for local testing');

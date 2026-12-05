@@ -1,5 +1,6 @@
 """OXINT API v1 client. All API keys must be stored securely."""
 import json
+import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -13,7 +14,8 @@ class OxintError(Exception):
         self.status, self.code, self.request_id = status, code, request_id
 
 class Oxint:
-    def __init__(self, api_key, base_url="https://oxint.vercel.app/api/v1", timeout=65):
+    def __init__(self, api_key, base_url=None, timeout=65):
+        base_url = base_url or os.environ.get("OXINT_API_BASE_URL", "https://oxint.vercel.app/api/v1")
         if not api_key or not isinstance(api_key, str):
             raise ValueError("An API key is required")
         parts = urlsplit(base_url)

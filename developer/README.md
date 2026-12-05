@@ -2,30 +2,22 @@
 
 Created by [@thatonearyan](https://t.me/thatonearyan).
 
-This toolkit talks to the real OXINT API v1. **Search, tools and enrichment can incur charges.** Do not use real personal information as test data without appropriate permission. Set your key as `OXINT_API_KEY` in your environment; do not commit it or paste it into scripts. Set `OXINT_API_BASE_URL` if your deployment uses another endpoint.
+This toolkit talks to the real OXINT API v1. **Search, tools and enrichment can incur charges.** Do not use real personal information as test data without appropriate permission. Set your key as `OXINT_API_KEY` in your environment; do not commit it or paste it into scripts. Set `OXINT_API_BASE_URL` for SDK calls and `OXINT_SITE_URL` for the CLI if your deployment uses another address.
 
 ## Node.js SDK and CLI
 
-Requires Node 18+. From `node/`, install locally with `npm install` or import `./index.js` from a project. To make `oxint` available as a local executable, run `npm link` from `node/` (or use `node cli.js`). This is source code; it is not currently published to an npm registry.
+Requires Node 18+. The Node package includes the SDK and account CLI. Until registry publication, install from `node/` locally. `oxint login` opens the website; paste your account passcode to sign in. Use `oxint status`, `oxint search "your query"`, `oxint get-key`, `oxint logout` and `oxint --help`. An available secure OS credential store is required. Search uses the shared free account allowance and never falls back silently to paid credits. Account CLI commands require the upgraded OXINT server.
 
 ```js
 import { Oxint } from './index.js';
 const client = new Oxint({ apiKey: process.env.OXINT_API_KEY });
 console.log(await client.account());
-console.log(await client.tools({ action: 'address', country: 'IN', state: 'Jharkhand', count: 1 }));
 console.log(await client.enrich({ type: 'ssl', value: 'example.org' }));
-```
-
-```sh
-oxint health
-oxint search 'sample@example.org'
-oxint address IN Jharkhand
-oxint enrich ssl example.org
 ```
 
 ## Python SDK
 
-Requires Python 3.9+. Install the published package with `python -m pip install oxint`, or install the bundled source with `python -m pip install ./python` from the toolkit directory.
+Requires Python 3.9+. Install with `python -m pip install oxint`, or install bundled source with `python -m pip install ./python`. Version 1.1 adds the account CLI described above.
 
 ```python
 import os
