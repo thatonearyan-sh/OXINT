@@ -83,7 +83,7 @@ def installed_version():
     try: return metadata.version('oxint')
     except metadata.PackageNotFoundError: return 'development'
 
-def update():
+def update(capture=False):
     # Use the same interpreter that runs this CLI; never require a keyring or login.
     # pipx owns its environments, so let pipx update those rather than bypassing it.
     if (Path(sys.prefix) / 'pipx_metadata.json').is_file():
@@ -94,7 +94,11 @@ def update():
     else:
         command = [sys.executable, '-m', 'pip', 'install', '--upgrade', 'oxint']
     print('Updating OXINT using your existing Python environment…', flush=True)
-    try: result = subprocess.run(command, check=False)
+    try:
+        result = subprocess.run(command, check=False, capture_output=True, text=True) if capture else subprocess.run(command, check=False)
+        if capture:
+            if result.stdout: print(result.stdout, end='')
+            if result.stderr: print(result.stderr, end='', file=sys.stderr)
     except OSError:
         raise RuntimeError('Could not start the package manager. Check your Python or pipx installation.') from None
     if result.returncode:
@@ -238,9 +242,70 @@ def api_command(args):
             elif args.api_command=='estimate': result=client.estimate({'query':args.query})
             else: raise RuntimeError('Choose an API command. Run oxint api --help.')
         except OxintError as e: raise RuntimeError(str(e).replace(key,'[redacted]')) from None
-        print(json.dumps(result,indent=2,ensure_ascii=False)); return 0
+        print(json.dumps(result,indent=2,ensure_ascii=False).replace(key,'[redacted]')); return 0
     except (ValueError, RuntimeError) as e:
-        print('OXINT:',str(e),file=sys.stderr); return 1
+        print('OXINT:',clean(str(e),1000),file=sys.stderr); return 1
+
+def workspace_action(choice):
+    """Run an action without leaving the full-screen workspace."""
+    import io
+    from contextlib import redirect_stdout, redirect_stderr
+    from unittest.mock import patch
+    args={'2':['account'],'3':['status'],'5':['doctor'],'6':['help'],'7':['update'],'8':['logout'],'9':['login']}.get(choice)
+    title={'1':'Search','2':'Account','3':'Daily free usage','4':'API workspace','5':'Diagnostics','6':'Help','7':'Update','8':'Log out','9':'Sign in'}[choice]
+    secret=None;patches=[]
+    if choice=='1':
+        query=_workspace.field(title,['One account lookup. Uses daily free usage only.','Your paid wallet is never used as a fallback.'],'Search query')
+        if query is None or not query.strip():return
+        answer=_workspace.field('Search format',['Choose how to display this one search.','JSON is complete; HRS is a redacted preview.'],'[J] JSON (default)   /   [H] human summary')
+        if answer is None:return
+        if answer.strip().lower() not in ('','j','json','h','hrs'):
+            _workspace.show_output(title,'Choose J for JSON or H for a human summary. No search was sent.');return
+        args=['search',query.strip()]+(['--hrs'] if answer.strip().lower() in ('h','hrs') else [])
+    elif choice=='4':
+        answer=_workspace.field(title,['1  Connect API key     2  API account','3  API health          4  Usage','5  Free estimate       6  Key plans','0  Back'], 'Choose 0–6')
+        if answer is None or answer.strip() in ('','0'):return
+        action=answer.strip();mapping={'1':['api','login'],'2':['api','status'],'3':['api','health'],'4':['api','usage'],'6':['get-key']}
+        if action=='5':
+            query=_workspace.field('API estimate',['Free estimate only; it does not run a paid search.'],'Search query')
+            if query is None or not query.strip():return
+            args=['api','estimate',query.strip()]
+        else:args=mapping.get(action)
+        if args is None:_workspace.show_output(title,'Choose a number from 0 to 6.');return
+        if action=='1':
+            secret=_workspace.field('Connect API key',['Your API key is stored in your OS credential store.','Input is hidden; the account passcode is separate.'],'API key',hidden=True)
+            if secret is None or not secret.strip():return
+            patches.append(patch.object(getpass,'getpass',return_value=secret.strip()))
+    elif choice=='9':
+        try:
+            url=site_url()+'/cli-login';webbrowser.open(url)
+        except (ValueError,OSError):
+            _workspace.show_output(title,'Could not open the sign-in page. Check OXINT_SITE_URL.');return
+        secret=_workspace.field(title,['Open: '+url,'Your account passcode is visible here. Keep your screen private.'],'Account passcode')
+        if secret is None or not secret.strip():return
+        patches.extend([patch('builtins.input',return_value=secret.strip()),patch.object(webbrowser,'open')])
+    elif choice in ('7','8'):
+        action='update the installed CLI' if choice=='7' else 'log out and revoke this CLI session'
+        answer=_workspace.field(title,['This will '+action+'.'],'Type YES to continue')
+        if answer is None or answer.strip().lower()!='yes':return
+    _workspace.draw_panel(title,['Working…','Please wait.'], 'Working')
+    out=io.StringIO();err=io.StringIO()
+    from contextlib import ExitStack
+    try:
+        with ExitStack() as stack:
+            for p in patches:stack.enter_context(p)
+            with redirect_stdout(out),redirect_stderr(err):
+                try: rc=run(args,panel=True)
+                except SystemExit as e:rc=e.code or 0
+        text=out.getvalue()+('\n'+err.getvalue() if err.getvalue() else '')
+        if secret:text=text.replace(secret.strip(),'[redacted]')
+        if not text.strip():text='Done.' if rc==0 else 'The operation could not be completed.'
+        _workspace.show_output(title,text)
+    except (RuntimeError,ValueError,OSError) as exc:
+        message=str(exc)
+        if secret:message=message.replace(secret.strip(),'[redacted]')
+        _workspace.show_output(title,'OXINT: '+message)
+
 
 def interactive_home():
     fullscreen=_workspace.available()
@@ -258,6 +323,21 @@ def interactive_home():
             if choice=='fallback':
                 fullscreen=False;show_menu=True;print('  Terminal too small for the animated workspace; using the compact menu.');continue
             previous=choice
+            import signal
+            handlers={}
+            def interrupt(_sig,_frame): raise SystemExit(0)
+            try:
+                for name in ('SIGTERM','SIGHUP','SIGTSTP'):
+                    sig=getattr(signal,name,None)
+                    if sig is not None:
+                        try:handlers[sig]=signal.signal(sig,interrupt)
+                        except (ValueError,OSError):pass
+                workspace_action(choice)
+            except KeyboardInterrupt: pass
+            finally:
+                for sig,old_handler in handlers.items():signal.signal(sig,old_handler)
+                _workspace.close_screen()
+            continue
         else:
             if show_menu:
                 if shutil.get_terminal_size((80,24)).columns < 50:
@@ -301,14 +381,10 @@ def interactive_home():
             args += [query] + (['--hrs'] if answer in ('h','hrs') else [])
         try: run(args)
         except SystemExit: pass
-        if fullscreen:
-            try: input('\n  Press Enter to return to the workspace...')
-            except (EOFError,KeyboardInterrupt): print('\n  Goodbye.'); return 0
-        else:
-            print();show_menu=True
+        print();show_menu=True
 
 
-def run(argv=None):
+def run(argv=None, *, panel=False):
     parser=argparse.ArgumentParser(prog='oxint',description='OXINT account CLI. Run oxint --help for the complete guide.',epilog=OVERVIEW,formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version', action='version', version='oxint '+installed_version())
     parser.add_argument('--no-color',action='store_true',help='Disable terminal colors')
@@ -343,7 +419,7 @@ def run(argv=None):
     if argv[0] == 'help': argv = ([argv[1], '--help'] if len(argv) == 2 else ['--help'])
     args=parser.parse_args(argv)
     try:
-        if args.command=='update': return update()
+        if args.command=='update': return update(capture=True) if panel else update()
         if args.command=='api': return api_command(args)
         if args.command=='doctor': return doctor(site_url())
         base=site_url(); service='oxint-cli:'+base
@@ -423,7 +499,7 @@ def run(argv=None):
                     except OSError: pass
                 raise
     except (RuntimeError, ValueError, OSError) as e:
-        print('OXINT:',str(e) if not isinstance(e,OSError) else 'Could not write the output file.',file=sys.stderr); return 1
+        print('OXINT:',clean(str(e),1000) if not isinstance(e,OSError) else 'Could not write the output file.',file=sys.stderr); return 1
     return 0
 
 def main(): sys.exit(run())

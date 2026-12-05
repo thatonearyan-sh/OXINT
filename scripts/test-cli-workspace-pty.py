@@ -44,10 +44,10 @@ for command in COMMANDS:
         mark=len(t.data);t.send(b'\r\r\r');time.sleep(.25)
         while select.select([t.master],[],[],0)[0]:t.data+=os.read(t.master,65536)
         assert b'MATRIX STREAM' not in t.data[mark:] and b'Press Enter' not in t.data[mark:]
-        # Number selects; Enter launches help outside the alternate screen.
-        mark=len(t.data);t.send(b'6');t.wait(b'[6] Help',mark);t.send(b'\r');t.wait(b'Press Enter to return to the workspace',mark)
-        assert b'\x1b[?1049l' in t.data[mark:]
-        mark=len(t.data);t.send(b'\r');t.wait(b'MATRIX STREAM',mark)
+        # Help stays in the workspace; results are scrollable and q returns.
+        mark=len(t.data);t.send(b'6');t.wait(b'[6] Help',mark);t.send(b'\r');t.wait(b'Enter / q: back',mark)
+        assert b'\x1b[?1049l' not in t.data[mark:]
+        mark=len(t.data);t.send(b'q');t.wait(b'MATRIX STREAM',mark)
         t.send(b'0');t.proc.wait(timeout=5);assert t.proc.returncode==0;t.restored()
         assert b'\x1b[?25h\x1b[?1049l' in t.data
     finally:t.close()
@@ -64,7 +64,7 @@ for command in COMMANDS:
     t=Terminal(command)
     try:
         t.wait(b'MATRIX STREAM');mark=len(t.data);t.send(b'\x1b[B');t.wait(b'[1] Search',mark)
-        t.send(b'\r');t.wait(b'Search query (blank to cancel)',mark);mark=len(t.data);t.send(b'\r');t.wait(b'MATRIX STREAM',mark)
+        t.send(b'\r');t.wait(b'Search query',mark);assert b'\x1b[?1049l' not in t.data[mark:];mark=len(t.data);t.send(b'\x1b');t.wait(b'MATRIX STREAM',mark)
         t.send(b'0');t.proc.wait(timeout=5);assert t.proc.returncode==0;t.restored()
     finally:t.close()
     # Resizing while open restores the terminal, then uses the compact menu.
@@ -80,6 +80,11 @@ for command in COMMANDS:
         t.wait(b'MATRIX STREAM');mark=len(t.data);t.wait('█████╗ ██████╗'.encode(),mark,timeout=6)
         assert t.data.count(b'MATRIX STREAM')==1
         t.send(b'0');t.proc.wait(timeout=5);t.restored()
+    finally:t.close()
+    # Termination from inside a field restores the alternate screen and terminal mode.
+    t=Terminal(command)
+    try:
+        t.wait(b'MATRIX STREAM');t.send(b'1\r');t.wait(b'Search query');t.proc.send_signal(signal.SIGTERM);t.proc.wait(timeout=5);t.restored()
     finally:t.close()
     # Clean up terminal state when terminated while the workspace is active.
     t=Terminal(command)
