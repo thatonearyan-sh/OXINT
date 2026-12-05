@@ -23,7 +23,7 @@ oxint enrich ssl example.org
 
 ## Python SDK
 
-Requires Python 3.9+. Run `python -m pip install ./python` from the toolkit directory. This is a local package, not a published PyPI package.
+Requires Python 3.9+. Install the published package with `python -m pip install oxint`, or install the bundled source with `python -m pip install ./python` from the toolkit directory.
 
 ```python
 import os

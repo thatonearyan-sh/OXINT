@@ -1,0 +1,23 @@
+# OXINT Python SDK
+
+A Python client for the OXINT API v1. Requires Python 3.9 or later.
+
+```sh
+pip install oxint
+```
+
+```python
+import os
+from oxint import Oxint
+
+client = Oxint(os.environ['OXINT_API_KEY'])
+print(client.account())
+print(client.enrich({'type': 'ssl', 'value': 'example.org'}))
+print(client.tools({'action': 'address', 'country': 'IN', 'count': 1}))
+```
+
+The default API base is `https://oxint.vercel.app/api/v1`; specify `base_url` if your OXINT deployment uses a different URL. The SSL and expanded address features require an OXINT server version that supports them.
+
+Available methods: `account`, `health`, `usage`, `estimate`, `search`, `enrich`, and `tools`. Billable calls accept an optional idempotency key. The SDK does not automatically retry. Keep your API key secret. Live search, enrichment and tool calls may incur charges; check your key's pricing and limits before sending requests. Synthetic addresses are testing fixtures, not verified delivery addresses.
+
+[OXINT API documentation](https://oxint.vercel.app/api-docs)
