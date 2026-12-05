@@ -1,6 +1,6 @@
 {
   "name": "@thatonearyan/oxint",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "type": "module",
   "description": "OXINT API v1 client and CLI \u00b7 t.me/thatonearyan",
   "main": "./index.js",

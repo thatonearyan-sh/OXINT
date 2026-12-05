@@ -227,6 +227,11 @@ class NewFeaturesTest(unittest.TestCase):
         self.assertEqual(ws._fit_cells('a界z',3),'a界')
         lines,cursor=ws._editor_lines('a|界',2,2)
         self.assertEqual(lines,['a|','|','界']);self.assertEqual(cursor,1)
+        self.assertEqual(ws._editor_layout('a|界',2,2),(['a|','界'],1,0))
+        import re
+        for width in (66,100):
+            plain=lambda t:re.sub(r'\x1b\[[0-9;]*m','',ws.header_rows(t,width)[0])
+            self.assertEqual(plain(1.25).index('█')-plain(0).index('█'),6)
 
     def test_json_and_summary_do_not_repeat_search(self):
         code,out,err=self.run_cli(['search','x']);self.assertEqual(code,0);self.assertEqual(json.loads(out)['results'][0]['query'],'x');self.assertEqual([p for p,_ in self.requests],['/api/cli/lookup-v2','/api/cli/lookup-ack'])

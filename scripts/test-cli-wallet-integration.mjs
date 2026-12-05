@@ -24,6 +24,7 @@ try{
  let account=await db.collection('access_keys').findOne({_id:doc._id});const balance=account.creditsUsd;
  r=await req('/api/cli/lookup-v2',{query:'failure-fixture@example.org'},tokens[2]);assert(r.status>=400);account=await db.collection('access_keys').findOne({_id:doc._id});assert(Math.abs(account.creditsUsd-balance)<1e-6);
  r=await req('/api/cli/tools',{action:'address',country:'IN',count:2},tokens[3]);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.results.length,2);assert.equal(r.data.chargedUsd,0);
+ r=await req('/api/cli/tools',{action:'address',country:'IN',state:'Bihar',city:'Patna',count:3},tokens[3]);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.results.length,3);for(const row of r.data.results){assert.equal(row.city,'Patna');assert(row.locality&&!row.locality.includes('Test locality'));assert.equal(row.postalCode,'800001');assert.equal(row.phone,'+91 98XX XXX XXX');}
  r=await req('/api/cli/tools',{action:'pan',pan:'ABCDE1234F'},tokens[3]);assert.equal(r.status,200,JSON.stringify(r.data));
  r=await req('/api/cli/tools',{action:'rc',rc:'XX00AA0000'},tokens[3]);assert.equal(r.status,403);
  assert.equal((await req('/api/enrich',{type:'pincode',value:'789012'},tokens[3])).status,401);

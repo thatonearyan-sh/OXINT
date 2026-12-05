@@ -62,7 +62,7 @@ try:
     term.wait('MATRIX STREAM');term.wait('Settings');assert b'Sign in' not in term.data
     mark=len(term.data);term.send(b'a\r');term.wait('Address generator',mark);mark=len(term.data);term.send(b'\r');term.wait('Any country',mark)
     mark=len(term.data);term.send(b'\x1b[B\r');term.wait('Any state or region',mark)
-    mark=len(term.data);term.send(b'Jhar');term.wait('Filter: Jhar',mark);term.wait('Jharkhand',mark)
+    mark=len(term.data);term.send(b'Jhar');term.wait('Filter: Jhar',mark);term.wait('Jharkhand')
     mark=len(term.data);term.send(b'\x1b[B\r');term.wait('Any city',mark)
     mark=len(term.data);term.send(b'Bok');term.wait('Filter: Bok',mark);term.send(b'\x1b[B\r');term.wait('3 addresses (default)',mark)
     mark=len(term.data);term.send(b'\r');term.wait('Full JSON',mark);term.send(b'\r');term.wait('Just this time',mark);term.send(b'\r');term.wait('Generate addresses',mark);mark=len(term.data);term.send(b'\r');term.wait('Synthetic fixtures',mark)
@@ -79,6 +79,21 @@ try:
     files=list((tmp/name/'oxint'/'history').rglob('*.json'));assert len(files)==1,files;assert b'example.org' not in files[0].read_bytes()
     mark=len(term.data);term.send(b'\x1b');term.wait('MATRIX STREAM',mark);term.done();print(name,'address, live filter, multi-line, encrypted history, confirmed delete and restoration PASS')
    finally:term.close()
+   cursor_test=Terminal(cmd,{**env,'XDG_DATA_HOME':str(tmp/(name+'-cursor'))})
+   try:
+    cursor_test.wait('MATRIX STREAM');fcntl.ioctl(cursor_test.s,termios.TIOCSWINSZ,struct.pack('HHHH',23,69,0,0));cursor_test.p.send_signal(signal.SIGWINCH)
+    mark=len(cursor_test.data);cursor_test.send(b'1\r');cursor_test.wait('Search types',mark);cursor_test.wait('Tab: more',mark)
+    cursor_test.wait('\x1b[5 q',mark);cursor_test.wait('\x1b[?25h',mark)
+    for _ in range(6):
+     mark=len(cursor_test.data);cursor_test.send(b'\t');cursor_test.wait('Search types',mark)
+    assert b'Instagram identifier' in cursor_test.data and b'Passport number' in cursor_test.data and b'SNILS number' in cursor_test.data
+    mark=len(cursor_test.data);cursor_test.send(b'a|b\x1b[D');cursor_test.wait('a|b',mark);cursor_test.wait('\x1b[12;7H',mark);
+    try:import pyte
+    except ImportError:pyte=None
+    if pyte:
+     screen=pyte.Screen(69,23);stream=pyte.Stream(screen);stream.feed(cursor_test.data[mark:].decode('utf8','replace'));assert (screen.cursor.y,screen.cursor.x)==(11,6),(screen.cursor.y,screen.cursor.x)
+    cursor_test.send(b'\x1b');cursor_test.wait('MATRIX STREAM',mark);cursor_test.done();assert b'\x1b[0 q' in cursor_test.data;print(name,'native blinking cursor, lookup types and compact paging PASS')
+   finally:cursor_test.close()
    state.update(requireApproval=True,approved=False);before=len(calls);conf=tmp/(name+'-wallet-config')/'oxint';conf.mkdir(parents=True);(conf/'preferences.json').write_text('{"format":"json"}')
    wallet=Terminal(cmd,{**env,'XDG_DATA_HOME':str(tmp/(name+'-wallet')),'XDG_CONFIG_HOME':str(conf.parent)})
    try:

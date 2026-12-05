@@ -1,9 +1,10 @@
 import locationData from "../data/locations.ts";
 import indiaPostal from "../data/india-postal.ts";
+import indiaLocalities from "../data/india-localities.ts";
 
 /**
  * Offline Country -> State -> City synthetic address & persona generator.
- * Postal codes are approximate; phone examples are fictional or deliberately invalid.
+ * Postal codes are approximate; phone examples are masked and cannot be dialed.
  */
 
 export interface CitySpec {
@@ -236,7 +237,7 @@ export const ADDRESS_COUNTRIES: CountrySpec[] = [...LEGACY_COUNTRIES, ...extraCo
     if (!state) { state = { state: region.state, stateCode: region.stateCode, cities: [] }; states.push(state); }
     for (const [city, postal] of region.cities) {
       if (!state.cities.some(existing => existing.city.toLowerCase() === city.toLowerCase())) {
-        state.cities.push({ city, localities: ["Test locality"], postalPrefix: postal || (country.code === "IN" ? indiaPostal[state.stateCode]?.[city.toLowerCase()] || "" : ""), postalMode: "data", phonePrefix: "" });
+        state.cities.push({ city, localities: [], postalPrefix: postal || (country.code === "IN" ? indiaPostal[state.stateCode]?.[city.toLowerCase()] || "" : ""), postalMode: "data", phonePrefix: "" });
       }
     }
   }
@@ -262,15 +263,13 @@ function buildPostalCode(spec: CitySpec): string {
   return `${spec.postalPrefix}${tail}`;
 }
 
-/** Fictional ranges where available. IN and AE use explicitly invalid placeholders. */
+/** Mask all generated phone examples so they cannot be dialed. */
 function buildPhone(countryCode: string): string {
-  if (countryCode === "US") return `+1 202-555-01${String(randInt(0, 99)).padStart(2, "0")}`;
-  if (countryCode === "CA") return `+1 416-555-01${String(randInt(0, 99)).padStart(2, "0")}`;
-  if (countryCode === "UK") return `+44 7700 900${String(randInt(0, 999)).padStart(3, "0")}`;
-  if (countryCode === "DE") return `+49 30 23125 ${String(randInt(0, 999)).padStart(3, "0")}`;
-  if (countryCode === "AU") return `+61 491 570 ${pick(["006", "110", "156", "157", "158", "159", "313", "737"])}`;
-  if (countryCode === "AE") return "+971 000000000";
-  return "+91 0000000000";
+  const masked: Record<string, string> = {
+    IN: "+91 98XX XXX XXX", US: "+1 202-555-01XX", CA: "+1 416-555-01XX",
+    UK: "+44 7700 900XXX", DE: "+49 30 23125 XXX", AU: "+61 491 570 XXX", AE: "+971 5X XXX XXXX",
+  };
+  return masked[countryCode] || "Masked number unavailable";
 }
 
 /** Generate N synthetic addresses matching a specific Country -> State -> City selection. */
@@ -293,11 +292,13 @@ export function generateSyntheticAddresses(opts: {
   for (let i = 0; i < count; i += 1) {
     const first = pick(country.firstNames);
     const last = pick(country.lastNames);
-    const locality = pick(cityObj.localities);
+    const pairs = country.code === "IN" ? indiaLocalities[stateObj.stateCode]?.[cityObj.city.toLowerCase()] : undefined;
+    const matched = pairs?.length ? pick(pairs) : null;
+    const locality = matched?.[0] || (cityObj.localities.length ? pick(cityObj.localities) : "");
     const street = pick(country.streets);
     const houseNo = country.code === "IN" ? `${pick(["Flat", "Plot", "H.No"])} ${randInt(12, 490)}, ${randInt(1, 14)}B` : `${randInt(101, 4899)}`;
-    const streetAddress =
-      country.code === "DE" ? `${street} ${randInt(1, 140)}, ${locality}` : `${houseNo} ${street}, ${locality}`;
+    const streetLine = country.code === "DE" ? `${street} ${randInt(1, 140)}` : `${houseNo} ${street}`;
+    const streetAddress = locality ? `${streetLine}, ${locality}` : streetLine;
 
     const year = randInt(1985, 2004);
     const month = String(randInt(1, 12)).padStart(2, "0");
@@ -310,7 +311,7 @@ export function generateSyntheticAddresses(opts: {
       city: cityObj.city,
       state: stateObj.state,
       stateCode: stateObj.stateCode,
-      postalCode: buildPostalCode(cityObj),
+      postalCode: matched?.[1] || (locality ? "" : buildPostalCode(cityObj)),
       country: country.name,
       countryCode: country.code,
       phone: buildPhone(country.code),

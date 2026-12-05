@@ -100,7 +100,9 @@ test('workspace header frames and selected menu layout', async () => {
 
 
 test('wide terminal text and literal pipes keep the cursor and frame aligned',async()=>{
- const {fitCells,editorLines}=await import('./workspace.js');
+ const {fitCells,editorLines,editorLayout,headerRows}=await import('./workspace.js');
  assert.equal(fitCells('a界z',3),'a界');
  const out=editorLines('a|界',2,2);assert.deepEqual(out.lines,['a|','|','界']);assert.equal(out.cursorLine,1);
+ assert.deepEqual(editorLayout('a|界',2,2),{lines:['a|','界'],cursorLine:1,cursorColumn:0});
+ for(const width of [66,100]){const plain=t=>headerRows(t,width)[0].replace(/\x1b\[[0-9;]*m/g,'');assert.equal(plain(1.25).indexOf('█')-plain(0).indexOf('█'),6)}
 });

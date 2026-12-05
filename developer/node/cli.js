@@ -180,7 +180,7 @@ async function workspaceAction(choice){
  }else if(choice==='7'||choice==='8'){
   const action=choice==='7'?'update the installed CLI':'log out and revoke this CLI session';const answer=await field(title,['This will '+action+'.'],choice==='8'?'Are you sure? [y/N]':'Type YES to continue');if(!(choice==='8'?['y','yes']:['yes']).includes(answer?.trim().toLowerCase()))return;
  }
- drawPanel(title,['Working…','Please wait.'],'Working');let loadingTimer=null;const startLoading=()=>{if(process.env.OXINT_NO_ANIMATION!=='1')loadingTimer=setInterval(()=>drawPanel(title,['Working…','Please wait.'],'Working'),120)},stopLoading=()=>{if(loadingTimer)clearInterval(loadingTimer);loadingTimer=null};startLoading();
+ drawPanel(title,['Working…','Please wait.'],'Working');let loadingTimer=null;const startLoading=()=>{if(process.env.OXINT_NO_ANIMATION!=='1')loadingTimer=setInterval(()=>drawPanel(title,['Working…','Please wait.'],'Working'),33)},stopLoading=()=>{if(loadingTimer)clearInterval(loadingTimer);loadingTimer=null};startLoading();
  const stdout=[],stderr=[],oldLog=console.log,oldError=console.error;panelResults=choice==='1'?[]:null;
  try{
   console.log=(...a)=>stdout.push(formatLog(...a));console.error=(...a)=>stderr.push(formatLog(...a));if(secret&&choice==='9')panelPrompt=async()=>secret.trim();if(choice==='1')panelPrompt=async()=>{stopLoading();try{return await field('Wallet approval',['Free allowance is exhausted. Future CLI lookups may','charge this account wallet on all signed-in devices.'],'Approve automatic wallet use? [y/N]')}finally{startLoading()}};if(secret&&choice==='4')panelSecret=secret.trim();

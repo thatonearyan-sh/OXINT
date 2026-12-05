@@ -23,8 +23,7 @@ MENU = (('1','Lookup'),('2','Account'),('3','Usage & wallet'),('4','API workspac
         ('5','Diagnostics'),('6','Help'),('7','Update'),('8','Log out'),('9','Sign in'),('a','Tools'),('b','History'),('0','Exit'))
 CYAN, GREEN, WHITE = '\033[36m', '\033[1;32m', '\033[1;37m'
 GLYPHS = 'ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ0123456789ABCDEF$#@%&*<>'
-ENTER, HOLD, LEAVE = .95, 1., 1.15
-OXINT_TIME, ARYAN_TIME = ENTER + HOLD + LEAVE + .15, 7.
+HOLD, ARYAN_TIME, SLIDE_SPEED = 1., 7., 24.
 
 
 def dimensions():
@@ -45,21 +44,20 @@ def available():
 
 def header_rows(elapsed, columns, animated=True):
     """The user's sliding OXINT BY and animated ARYAN header, clipped to the panel."""
-    if not animated:
-        phase = ENTER
-    else:
-        phase = (elapsed + ENTER) % (OXINT_TIME + ARYAN_TIME)
+    width = len(OXINT_BY[0]); center = (columns - width) // 2
+    enter=(width+center)/SLIDE_SPEED; leave=(columns-center)/SLIDE_SPEED
+    oxint_time=enter+HOLD+leave+.15
+    phase=(elapsed+enter)%(oxint_time+ARYAN_TIME) if animated else enter
     result = []
-    if phase < OXINT_TIME:
-        width = len(OXINT_BY[0]); center = (columns - width) // 2
-        if phase < ENTER: offset = center - round((width + center) * (1 - phase / ENTER) ** 2)
-        elif phase < ENTER + HOLD: offset = center
-        else: offset = center + round((columns - center) * min(1., (phase - ENTER - HOLD) / LEAVE) ** 1.5)
+    if phase < oxint_time:
+        if phase < enter: offset = center - round((enter-phase)*SLIDE_SPEED)
+        elif phase < enter + HOLD: offset = center
+        else: offset = center + round(min(leave,phase-enter-HOLD)*SLIDE_SPEED)
         for letters, color in zip(OXINT_BY, COLORS):
             visible = (' ' * max(0, offset) + letters[max(0, -offset):])[:columns]
             result.append(color + visible.ljust(columns) + RESET)
     else:
-        phase -= OXINT_TIME; width = len(ARYAN[0]); margin = max(0, (columns - width) // 2)
+        phase -= oxint_time; width = len(ARYAN[0]); margin = max(0, (columns - width) // 2)
         for letters, color in zip(ARYAN, COLORS):
             letters = letters.ljust(width)
             if phase < 3:
@@ -122,6 +120,8 @@ def menu_box(rain,selected,items=MENU):
 
 def select_action(previous='', items=MENU):
     """Return a selected digit, None on exit, or 'fallback' after terminal shrink."""
+    global _panel_cache
+    _panel_cache=None
     import termios
     import tty
     fd=sys.stdin.fileno();saved=termios.tcgetattr(fd);old_handlers={};entered=False;keep_screen=False
@@ -144,21 +144,23 @@ def select_action(previous='', items=MENU):
                 if not animated:
                     for _ in range(8): rain.advance()
                 sys.stdout.write('\033[2J\033[H');redraw=True;last_header=None;next_rain=now
+            out=[]
             if redraw:
-                sys.stdout.write(menu_box(rain,selected,items))
+                out.append(menu_box(rain,selected,items))
                 link=creator_link();column=3+max(0,(49+rain.width-len('t.me/thatonearyan'))//2)
-                sys.stdout.write(f'\033[9;{column}H\033[4;36m{link}{RESET}')
+                out.append(f'\033[9;{column}H\033[4;36m{link}{RESET}')
                 # Short instructions are inside the top panel, away from logo and link.
                 hint='↑/↓ or key: select   Enter: open   Q: exit'
-                sys.stdout.write(f'\033[1;4H{CYAN} {hint} {RESET}')
+                out.append(f'\033[1;4H{CYAN} {hint} {RESET}')
             frame=header_rows(now-start,49+rain.width,animated)
             if redraw or (animated and frame!=last_header):
-                sys.stdout.write(''.join(f'\033[{i+2};3H{line}' for i,line in enumerate(frame)));last_header=frame
+                out.append(''.join(f'\033[{i+2};3H{line}' for i,line in enumerate(frame)));last_header=frame
             if redraw or (animated and now>=next_rain):
                 if animated and now>=next_rain:rain.advance();next_rain=now+.065
-                sys.stdout.write(''.join(f'\033[{12+i};50H{rain.row(i)}' for i in range(rain.height)))
-            redraw=False;sys.stdout.flush()
-            wait=.033 if animated else .2
+                out.append(''.join(f'\033[{12+i};50H{rain.row(i)}' for i in range(rain.height)))
+            redraw=False
+            if out:sys.stdout.write(''.join(out));sys.stdout.flush()
+            wait=.016 if animated else .2
             if select.select([fd],[],[],wait)[0]:
                 data=os.read(fd,128)
                 if not data:return None
@@ -229,6 +231,32 @@ def _editor_lines(text,cursor,width):
     return lines,cursorline
 
 
+LOOKUP_TYPES=('Email','Full name','Telephone','Password','Nickname','Passport number','Link','VK ID','IP','Document number','Steam ID','SSN','Taxpayer number','Company name','Facebook ID','Car number','SNILS number','Contact person','VIN','Login','Telegram ID','App name','Domain','Instagram identifier')
+
+def _lookup_lines(width):
+    lines=[];line=''
+    for item in LOOKUP_TYPES:
+        new=line+' · '+item if line else item
+        if len(new)>width and line:lines.append(line);line=item
+        else:line=new
+    if line:lines.append(line)
+    return lines
+
+def _editor_layout(text,cursor,width):
+    lines=[];line='';used=0;cursorline=cursorcol=0
+    for char in text[:cursor]+'\0'+text[cursor:]:
+        if char=='\n':lines.append(line);line='';used=0;continue
+        if char=='\0':
+            if used>=width:lines.append(line);line='';used=0
+            cursorline=len(lines);cursorcol=used;continue
+        w=_cell_width(char)
+        if used+w>width:lines.append(line);line='';used=0
+        line+=char;used+=w
+    lines.append(line)
+    return lines,cursorline,cursorcol
+
+_panel_cache=None
+
 def draw_panel(title, body, footer='Esc: back', *, position=None, total=None, stream=None):
     """Paint a framed action page inside the existing alternate screen."""
     cols,rows=dimensions()
@@ -253,11 +281,17 @@ def draw_panel(title, body, footer='Esc: back', *, position=None, total=None, st
     suffix=f'  {position}/{total}' if position is not None and total else ''
     foot=' '+_safe(footer,inner)+suffix+' ';foot=foot[:inner]
     out.append(CYAN+'╚'+foot+'═'*(inner-len(foot))+'╝'+RESET)
-    output=stream or sys.stdout
-    output.write(''.join(f'\033[{i+1};1H\033[2K{line}' for i,line in enumerate(out)) + f'\033[{rows};1H\033[2K');output.flush();return True
+    global _panel_cache
+    output=stream or sys.stdout;key=(id(output),cols,rows);old=_panel_cache[1] if _panel_cache and _panel_cache[0]==key else []
+    changed=''.join(f'\033[{i+1};1H\033[2K{line}' for i,line in enumerate(out) if i>=len(old) or old[i]!=line)
+    _panel_cache=(key,out)
+    if changed:output.write('\0337'+changed+'\0338');output.flush()
+    return True
 
 
 def _raw_session(handler):
+    global _panel_cache
+    _panel_cache=None
     import termios,tty
     fd=sys.stdin.fileno();saved=termios.tcgetattr(fd);old={}
     def interrupted(_sig,_frame):raise SystemExit(0)
@@ -274,7 +308,7 @@ def _raw_session(handler):
         try:termios.tcsetattr(fd,termios.TCSADRAIN,saved)
         except (OSError,termios.error):pass
         for sig,old_handler in old.items():signal.signal(sig,old_handler)
-        try:sys.stdout.write('\033[?25h');sys.stdout.flush()
+        try:sys.stdout.write('\033[0 q\033[?25h');sys.stdout.flush()
         except (OSError,ValueError):pass
 
 
@@ -393,19 +427,26 @@ def query_editor(title='Lookup',description='Enter targets, one per line. Free a
     import codecs, termios
     def interact(fd):
         attrs=termios.tcgetattr(fd);attrs[0] &= ~termios.ICRNL;termios.tcsetattr(fd,termios.TCSANOW,attrs)
-        text='';cursor=0;pending=b'';decoder=codecs.getincrementaldecoder('utf-8')('ignore')
+        text='';cursor=0;pending=b'';page=0;last_cursor_state=None;decoder=codecs.getincrementaldecoder('utf-8')('ignore')
         while True:
             cols,rows=dimensions()
             if cols<45 or rows<16:return None
-            width=max(10,cols-10);content_width=width-2
-            display,cursorline=_editor_lines(text,cursor,content_width)
-            height=max(1,rows-17)
-            start=max(0,cursorline-height+1)
-            body=[description, '┌'+'─'*min(width,cols-10)+'┐']
-            body += ['│ '+_fit_cells(line,content_width)+' │' for line in display[start:start+height]]
-            body += ['└'+'─'*min(width,cols-10)+'┘']
-            if not draw_panel(title,body,'Enter: lookup · Ctrl-J/Shift-Enter: newline · Esc: back'):return None
-            if not select.select([fd],[],[],.1)[0]:continue
+            width=max(10,cols-10);content_width=width-2;lookup=title=='Lookup';desc=[description] if rows>=20 else [];available=rows-11
+            display,cursorline,cursorcol=_editor_layout(text,cursor,content_width)
+            height=max(1,min(3,available-len(desc)-(4 if lookup else 2)));start=max(0,cursorline-height+1)
+            body=desc+['┌'+'─'*width+'┐']+['│ '+_fit_cells(line,content_width)+' │' for line in display[start:start+height]]
+            while len(body)<len(desc)+1+height:body.append('│ '+_fit_cells('',content_width)+' │')
+            body+=['└'+'─'*width+'┘']
+            if lookup:
+                categories=_lookup_lines(cols-8);room=available-len(body)-1;slots=max(1,room-(1 if room>=2 else 0));pages=max(1,(len(categories)+slots-1)//slots);page%=pages
+                body+=['Search types'+(f' ({page+1}/{pages}, Tab: more)' if pages>1 else '')+':']+categories[page*slots:(page+1)*slots]
+                if len(body)<available:body+=['Results depend on source data and account access.']
+            footer='Enter: lookup · Ctrl-J/Shift-Enter: newline · Tab: types · Esc: back' if lookup else 'Enter: submit · Ctrl-J/Shift-Enter: newline · Esc: back'
+            if not draw_panel(title,body,footer):return None
+            cursor_state=(text,cursor,cols,rows,page)
+            if cursor_state!=last_cursor_state:
+                sys.stdout.write(f'\033[{11+len(desc)+cursorline-start};{5+cursorcol}H'+('\033[?25h\033[5 q' if last_cursor_state is None else ''));sys.stdout.flush();last_cursor_state=cursor_state
+            if not select.select([fd],[],[],.033)[0]:continue
             data=os.read(fd,4096)
             if not data:return None
             pending+=data
@@ -435,6 +476,7 @@ def query_editor(title='Lookup',description='Enter targets, one per line. Free a
                                 nxt=end+1;next_end=text.find('\n',nxt);cursor=min(nxt+column,len(text) if next_end<0 else next_end)
                     continue
                 b,pending=pending[0],pending[1:]
+                if b==9 and title=='Lookup':page+=1;continue
                 if b in (3,4,26):return None
                 if b==13:return text if text.strip() else None
                 if b==10: ch='\n'
@@ -456,7 +498,7 @@ class LoadingAnimation:
         import threading
         self.event=threading.Event();event=self.event
         def work():
-            while not event.wait(.12):
+            while not event.wait(.033):
                 try:draw_panel(self.title,['Working…','Please wait.'],'Working',stream=self.stream)
                 except (OSError,ValueError):return
         self.thread=threading.Thread(target=work,daemon=True);self.thread.start()
