@@ -43,7 +43,7 @@ export async function GET(req:NextRequest){
  // Explicit, read-only self-account fields only. Never serialize the session,
  // passcode, key documents, order credentials or payment links.
  return NextResponse.json({
-  ok:true, accountDetailsVersion:1,
+  ok:true, accountDetailsVersion:1, cliSearchOptionsVersion:1,
   clientId:ctx.clientId ?? null, fullName:ctx.fullName ?? null, email:ctx.email || null,
   planTier:ctx.planTier ?? null, planName:plan?.name ?? ctx.planTier ?? null,
   passType:ctx.passType ?? 'none', passActive:Boolean(ctx.passActive), passExpiresAt:ctx.passExpiresAt ?? null,

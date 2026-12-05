@@ -30,6 +30,8 @@ try {
  const la=await req('/api/cli',{passcode:a}),lb=await req('/api/cli',{passcode:b});assert.equal(la.status,200);assert.equal(lb.status,200);
  const ta=la.data.session,tb=lb.data.session;assert.equal((await req('/api/cli?details=1')).status,401);assert.equal((await req('/api/keys',undefined,ta)).status,401);
  const ra=(await req('/api/cli?details=1',undefined,ta)).data,rb=(await req('/api/cli?details=1',undefined,tb)).data;
+ assert.equal(ra.cliSearchOptionsVersion,1);
+ for(const invalid of [0,101,1.5,'5',null]) { const rejected=await req('/api/cli/search',{query:'example.org',limit:invalid},ta); assert.equal(rejected.status,400); }
  assert.equal(ra.planName,'Agency Power');assert.equal(ra.creditsUsd,23.45);assert.equal(ra.dailyFreeRemaining,59);assert.equal(ra.dailyFreeEffectiveLimit,60);assert.equal(ra.maxSessions,4);assert.deepEqual(ra.modules.map(x=>x.id),['email','address_gen']);
  assert.equal(ra.recentOrders.length,1);assert.equal(ra.recentOrders[0].amountUsd,59);assert.equal(rb.recentOrders[0].amountUsd,999);
  assert(!JSON.stringify(ra).includes('other-private-plan'));assert(!JSON.stringify(ra).includes('TEST_ONLY_SECRET'));assert(!JSON.stringify(ra).includes(ta));

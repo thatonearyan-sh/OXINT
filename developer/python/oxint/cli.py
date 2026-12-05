@@ -1,5 +1,6 @@
 """Account-based OXINT command line interface."""
 import argparse
+import getpass
 import socket
 import ssl
 import json
@@ -10,11 +11,14 @@ from pathlib import Path
 import os
 import sys
 import webbrowser
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from . import Oxint, OxintError
 from ._transport import verified_https_handler
 from ._help import OVERVIEW
+from ._ui import show_title, creator_link, paint, clean, render_search
 from ._update import latest_release, is_newer
 
 ATTRIBUTION = 'https://t.me/thatonearyan'
@@ -126,7 +130,7 @@ ACCOUNT_FIELDS = ('accountDetailsVersion', 'clientId', 'fullName', 'email', 'pla
                   'dailyFreeUsed', 'dailyFreeRemaining', 'dailyFreeEffectiveLimit', 'resetTimezone',
                   'maxSessions', 'maxQueryLimit', 'maxBatchSize', 'freeApiKeySlots', 'allowedOffers', 'modules', 'activeSessions', 'apiKeysCount', 'recentOrders')
 
-def account_details(result, as_json=False):
+def account_details(result, as_json=False, section=None):
     if result.get('accountDetailsVersion') != 1:
         raise RuntimeError('This site does not yet provide full CLI account details. Ask the site operator to update it; oxint status still works.')
     # Keep JSON export allowlisted too, even if an older or misconfigured server returns extra fields.
@@ -144,51 +148,182 @@ def account_details(result, as_json=False):
         print(json.dumps(details, indent=2, ensure_ascii=True)); return
     def show(value): return _clean(value) if value is not None and value != '' else 'Not available'
     def row(label, value): print(f'  {label:<22} {show(value)}')
-    print('ACCOUNT'); row('Name',details['fullName']); row('Client ID',details['clientId']); row('Email',details['email'])
-    print('\nPLAN & WALLET'); row('Plan',details['planName'])
-    pass_type = details['passType']
-    if pass_type and pass_type != 'none':
-        row('Time pass', f"{_clean(pass_type).title()} ({'active' if details['passActive'] else 'inactive/expired'})")
-        row('Pass expires',details['passExpiresAt'] or ('Never (lifetime)' if pass_type == 'lifetime' else 'Not available'))
-    else: row('Time pass','None')
-    row('Account expires',details['accountExpiresAt'] or 'Not set')
-    balance=details['creditsUsd']
-    row('Account wallet', ('Unlimited' if 'creditsUsd' in result and result['creditsUsd'] is None else 'Not available') if balance is None else f'${balance:.4f} USD')
-    print('\nDAILY ALLOWANCE'); row('Remaining',f"{show(details['dailyFreeRemaining'])} of {show(details['dailyFreeEffectiveLimit'])}")
-    row('Used today',details['dailyFreeUsed']); row('Resets','Midnight UTC')
-    print('\nACCOUNT LIMITS (website/API may differ from the CLI)')
-    row('Active sessions',details['activeSessions']); row('Session limit',details['maxSessions']); row('API keys (all statuses)',details['apiKeysCount']); row('Max results/query',details['maxQueryLimit']); row('Batch size',details['maxBatchSize']); row('Free API key slots',details['freeApiKeySlots'])
-    print('\nENABLED ACCOUNT MODULES')
-    for module in details['modules']: print('  - ' + show(module.get('label')) + ' (' + show(module.get('id')) + ')')
-    if not details['modules']: print('  None reported')
-    print('\nRECENT PURCHASES (up to 5, linked to this account)')
-    if not details['recentOrders']: print('  None reported')
-    for order in details['recentOrders']:
-        amount=order['amountUsd']
-        print('  - ' + ' | '.join(show(v) for v in (order['createdAt'],order['planId'] or order['purchaseKind'],order['status'],f'${amount:.2f} USD' if isinstance(amount,(int,float)) else None)))
-    print('\nCLI search: one query, up to 100 results, daily allowance only. API-key limits and billing modes vary; some keys share the account wallet.')
+    if not section:
+        print(paint('ACCOUNT', '1;36')); row('Name',details['fullName']); row('Client ID',details['clientId']); row('Email',details['email'])
+    if section in (None,'plan','balance'):
+        print(paint('\nPLAN & WALLET', '1;36')); row('Plan',details['planName'])
+        pass_type = details['passType']
+        if pass_type and pass_type != 'none':
+            row('Time pass', f"{_clean(pass_type).title()} ({'active' if details['passActive'] else 'inactive/expired'})")
+            row('Pass expires',details['passExpiresAt'] or ('Never (lifetime)' if pass_type == 'lifetime' else 'Not available'))
+        else: row('Time pass','None')
+        row('Account expires',details['accountExpiresAt'] or 'Not set')
+        balance=details['creditsUsd']
+        row('Account wallet', ('Unlimited' if 'creditsUsd' in result and result['creditsUsd'] is None else 'Not available') if balance is None else f'${balance:.4f} USD')
+    if section in (None,'balance'):
+        print(paint('\nDAILY FREE USAGE', '1;36')); row('Remaining',f"{show(details['dailyFreeRemaining'])} of {show(details['dailyFreeEffectiveLimit'])}")
+        row('Used today',details['dailyFreeUsed']); row('Resets','Midnight UTC')
+        if details['passActive']: print('  An active time pass may set its own daily fair-use allowance.')
+        print('  CLI search uses this allowance only; other usage depends on your plan and wallet.')
+    if section is None:
+        print(paint('\nACCOUNT LIMITS', '1;36')); row('Active sessions',details['activeSessions']); row('Session limit',details['maxSessions']); row('API keys (all statuses)',details['apiKeysCount']); row('Max results/query',details['maxQueryLimit']); row('Batch size',details['maxBatchSize']); row('Free API key slots',details['freeApiKeySlots'])
+    if section in (None,'modules'):
+        print(paint('\nENABLED ACCOUNT MODULES', '1;36'))
+        for module in details['modules']: print('  - ' + show(module.get('label')) + ' (' + show(module.get('id')) + ')')
+        if not details['modules']: print('  None reported')
+    if section in (None,'orders'):
+        print(paint('\nRECENT PURCHASES (up to 5, linked to this account)', '1;36'))
+        if not details['recentOrders']: print('  None reported')
+        for order in details['recentOrders']:
+            amount=order['amountUsd']
+            print('  - ' + ' | '.join(show(v) for v in (order['createdAt'],order['planId'] or order['purchaseKind'],order['status'],f'${amount:.2f} USD' if isinstance(amount,(int,float)) else None)))
+    if section is None: print('\nCLI search: one query, up to 100 results; daily free allowance only. Some API keys share the account wallet.')
+
+
+def doctor(base):
+    print(paint('OXINT DIAGNOSTICS', '1;36')); print('  CLI version       ', installed_version())
+    print('  Site              ', clean(base))
+    started=time.perf_counter()
+    try:
+        req=Request(base+'/api/cli',headers={'Accept':'application/json'})
+        try:
+            with build_opener(NoRedirect, verified_https_handler()).open(req,timeout=5) as r: status=r.status
+        except HTTPError as e: status=e.code
+        print(f'  Site response      HTTP {status} ({(time.perf_counter()-started)*1000:.0f} ms)')
+        if 300 <= status < 400: print('  Warning            Site redirected; credentials are never forwarded.')
+    except (URLError, OSError, ValueError): print('  Site response      Unavailable (check network, certificates or site URL)')
+    try:
+        kr=store(); print('  Credential store   Available')
+        token=kr.get_password('oxint-cli:'+base,'session')
+        if not token: print('  CLI session        Not signed in'); return 0
+        try:
+            info=request(base,'/api/cli',token=token)
+            print('  CLI session        Valid')
+            print('  Account details    '+('Supported' if info.get('accountDetailsVersion')==1 else 'Server update needed'))
+        except RuntimeError: print('  CLI session        Could not verify (sign in again or check the site)')
+    except Exception: print('  Credential store   Unavailable')
+    print('  No paid searches were made.'); return 0
+
+
+def api_command(args):
+    # API credentials and account sessions are stored separately and never passed as arguments.
+    try:
+        probe=Oxint('validation-only')
+        service='oxint-api:'+probe.base_url
+        kr=store()
+        if args.api_command=='login':
+            if not sys.stdin.isatty(): raise RuntimeError('API login requires an interactive terminal.')
+            key=getpass.getpass('Paste your API key (hidden): ').strip()
+            if not key: raise RuntimeError('No API key entered.')
+            try: Oxint(key,base_url=probe.base_url).account()  # Free read-only verification, no paid lookups.
+            except OxintError as e: raise RuntimeError(str(e).replace(key,'[redacted]')) from None
+            try:
+                kr.set_password(service,'api-key',key)
+                if kr.get_password(service,'api-key')!=key: raise RuntimeError()
+            except Exception: raise RuntimeError('Could not save the API key in your secure credential store.') from None
+            print('API key saved securely. Run oxint api status.'); return 0
+        try: key=kr.get_password(service,'api-key')
+        except Exception: raise RuntimeError('Could not access the secure credential store.') from None
+        if not key: raise RuntimeError('No API key saved. Run oxint api login.')
+        if args.api_command=='logout':
+            try: kr.delete_password(service,'api-key')
+            except Exception: raise RuntimeError('Could not remove the local API key.') from None
+            print('API key removed from this device. It was not revoked on the server.'); return 0
+        client=Oxint(key,base_url=probe.base_url)
+        try:
+            if args.api_command=='status': result=client.account()
+            elif args.api_command=='health': result=client.health()
+            elif args.api_command=='usage': result=client.usage()
+            elif args.api_command=='estimate': result=client.estimate({'query':args.query})
+            else: raise RuntimeError('Choose an API command. Run oxint api --help.')
+        except OxintError as e: raise RuntimeError(str(e).replace(key,'[redacted]')) from None
+        print(json.dumps(result,indent=2,ensure_ascii=False)); return 0
+    except (ValueError, RuntimeError) as e:
+        print('OXINT:',str(e),file=sys.stderr); return 1
+
+def interactive_home():
+    try: show_title()
+    except KeyboardInterrupt: print('\n  Goodbye.'); return 0
+    print(paint('  ACCOUNT  /  FIELD TERMINAL','2')); print('  Created by '+creator_link()+'\n')
+    if offer_update(): return 1
+    choices={'1':('search',), '2':('account',), '3':('status',), '4':('api',), '5':('doctor',), '6':('help',), '7':('update',), '8':('logout',), '9':('login',)}
+    while True:
+        print(paint('  ┌─ YOUR WORKSPACE ─────────────────────────┐','36'))
+        print('  │  1  Search              2  Account       │')
+        print('  │  3  Daily free usage    4  API workspace │')
+        print('  │  5  Diagnostics         6  Help          │')
+        print('  │  7  Update              8  Log out       │')
+        print('  │  9  Sign in             0  Exit          │')
+        print(paint('  └──────────────────────────────────────────┘','36'))
+        try: choice=input('  Choose 0–9: ').strip().lower()
+        except (EOFError,KeyboardInterrupt): print('\n  Goodbye.'); return 0
+        if choice in ('0','q','quit','exit'): print('  Goodbye.'); return 0
+        if choice not in choices: print('  Please choose a number from 0 to 9.\n'); continue
+        args=list(choices[choice])
+        if choice=='4':
+            print('  API: 1 Connect   2 Status   3 Health   4 Usage   5 Estimate   6 Key plans   0 Back')
+            try: action=input('  Choose: ').strip()
+            except (EOFError,KeyboardInterrupt): print('\n  Cancelled.'); continue
+            if action=='0': continue
+            mapping={'1':['api','login'],'2':['api','status'],'3':['api','health'],'4':['api','usage'],'6':['get-key']}
+            if action=='5':
+                try: query=input('  Estimate query (blank to cancel): ').strip()
+                except (EOFError,KeyboardInterrupt): print('\n  Cancelled.'); continue
+                if not query: continue
+                args=['api','estimate',query]
+            else: args=mapping.get(action)
+            if not args: print('  Choose an available option.\n'); continue
+        if choice=='1':
+            try:
+                query=input('  Search query (blank to cancel): ').strip()
+                if not query: continue
+                answer=input('  Output: [J]SON or [H]uman-readable summary? ').strip().lower()
+            except (EOFError,KeyboardInterrupt): print('\n  Cancelled.'); continue
+            if answer not in ('','j','json','h','hrs'): print('  Choose J or H.\n'); continue
+            args += [query] + (['--hrs'] if answer in ('h','hrs') else [])
+        try: run(args)
+        except SystemExit: pass  # help pages use argparse's normal exit
+        print()
+
 
 def run(argv=None):
     parser=argparse.ArgumentParser(prog='oxint',description='OXINT account CLI. Run oxint --help for the complete guide.',epilog=OVERVIEW,formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version', action='version', version='oxint '+installed_version())
+    parser.add_argument('--no-color',action='store_true',help='Disable terminal colors')
     sub=parser.add_subparsers(dest='command',required=True)
     sub.add_parser('update',help='Update the CLI', description='Update this CLI using the Python environment that installed it. Does not sign in or change your saved session.', epilog='Example: oxint update')
     sub.add_parser('login',help='Sign in to your account',description='Open the website and paste your account passcode. It is visible in the terminal. Your CLI session is saved in your OS credential store; the passcode itself is not saved by OXINT CLI.',epilog='Example: oxint login')
-    sub.add_parser('status',help='Show your daily allowance',description='Show your account name and remaining shared daily allowance. Resets at midnight UTC.',epilog='Example: oxint status\nFor plan, wallet, limits and modules: oxint account')
-    account=sub.add_parser('account',help='Show full account details',description='Show your own account profile, plan, time pass, account wallet, daily allowance, account limits and enabled modules. No passcodes, API keys, session tokens or payment links are shown.',epilog='Examples: oxint account  |  oxint account --json\nRequires a site version supporting CLI account details. API-key limits and billing modes vary; some keys share the account wallet.')
+    sub.add_parser('status',help='Show your daily free usage',description='Show your account name and remaining daily free allowance. Resets at midnight UTC.',epilog='Example: oxint status\nFor plan, wallet, limits and modules: oxint account')
+    account=sub.add_parser('account',help='Show full account details',description='Show your own account profile, plan, time pass, account wallet, daily free allowance, account limits and enabled modules. No passcodes, API keys, session tokens or payment links are shown.',epilog='Examples: oxint account  |  oxint account --json\nRequires a site version supporting CLI account details. API-key limits and billing modes vary; some keys share the account wallet.')
+    account.add_argument('section',nargs='?',choices=['plan','balance','modules','orders'],help='Show one section of your account')
     account.add_argument('--json',action='store_true',help='Output allowlisted account details as JSON; keep it private')
+    sub.add_parser('doctor',help='Check connection and CLI setup',description='Run non-billable connectivity and session diagnostics without printing credentials.')
+    api=sub.add_parser('api',help='API key access and free diagnostics',description='Manage a separate API key and run free read-only API requests. Paid API search and tools are not available as CLI commands.')
+    api_sub=api.add_subparsers(dest='api_command',required=True)
+    for name,description in [('login','Verify and securely store an API key'),('logout','Remove the local API key without revoking it'),('status','Show API-key account and billing mode'),('health','Run an authenticated free health check'),('usage','Show API-key usage history')]: api_sub.add_parser(name,help=description,description=description)
+    estimate=api_sub.add_parser('estimate',help='Get a free search estimate');estimate.add_argument('query',help='One search query')
     sub.add_parser('logout',help='Sign out of this CLI',description='Revoke this CLI session and remove the locally saved token. Does not delete the account or sign out other sessions.',epilog='Example: oxint logout')
     sub.add_parser('get-key',help='Open API-key plans in a browser',description='Open the API-key plans page. API keys are separate from the account passcode; API calls may incur charges.',epilog='Example: oxint get-key')
-    search=sub.add_parser('search',help='Search one query using the daily allowance',description='Search one query in smart mode (up to 100 results). Uses your shared daily allowance only, never paid wallet fallback. Results are JSON and may contain sensitive information.',epilog='Examples: oxint search "person@example.org"  |  oxint search "Example Name"\nQuote queries with spaces. Shell history may retain the query.')
-    search.add_argument('query',help='One search query (quote queries containing spaces)')
+    search=sub.add_parser('search',help='Search one query using the daily free allowance',description='Search one query in smart mode (up to 100 results). Uses your daily free allowance only, never paid wallet fallback. Results are JSON and may contain sensitive information.',epilog='Examples: oxint search "person@example.org"  |  oxint search "Example Name"\nQuote queries with spaces. Shell history may retain the query.')
+    search.add_argument('query',nargs='?',help='One search query (quote queries containing spaces)')
+    search.add_argument('--interactive',action='store_true',help='Prompt for a query without putting it in shell history')
+    format_group=search.add_mutually_exclusive_group()
+    format_group.add_argument('--hrs',action='store_true',help='Human-readable preview; default output is full JSON')
+    format_group.add_argument('--json',action='store_true',help='Output full JSON (the default)')
+    search.add_argument('--limit',type=int,help='Request up to this many results (1–100; requires updated site)')
+    search.add_argument('--output',metavar='FILE',help='Save full JSON to a new file with restrictive permissions where supported; never overwrites')
     if argv is None: argv=sys.argv[1:]
+    if '--no-color' in argv:
+        os.environ['NO_COLOR']='1'; argv=[v for v in argv if v!='--no-color']
     if not argv:
-        print(OVERVIEW)
-        return offer_update()
+        if sys.stdin.isatty() and sys.stdout.isatty(): return interactive_home()
+        print(OVERVIEW); return 0
     if argv[0] == 'help': argv = ([argv[1], '--help'] if len(argv) == 2 else ['--help'])
     args=parser.parse_args(argv)
     try:
         if args.command=='update': return update()
+        if args.command=='api': return api_command(args)
+        if args.command=='doctor': return doctor(site_url())
         base=site_url(); service='oxint-cli:'+base
         if args.command=='get-key':
             url=base+'/api-access'; print('Open API-key plans:',url); webbrowser.open(url); return 0
@@ -209,7 +344,7 @@ def run(argv=None):
                 try: request(base,'/api/cli',token=session,method='DELETE')
                 except RuntimeError: pass
                 raise RuntimeError('Could not save your session securely. Configure your system credential store and try again.') from None
-            print('Signed in.',response.get('dailyFreeRemaining'),'of',response.get('dailyFreeEffectiveLimit'),'free lookups remain today (UTC).'); return 0
+            print('Signed in. Daily free searches:',response.get('dailyFreeRemaining'),'of',response.get('dailyFreeEffectiveLimit'),'remaining (resets midnight UTC).'); return 0
         try: token=kr.get_password(service,'session')
         except Exception: raise RuntimeError('Could not access your secure credential store.') from None
         if not token: raise RuntimeError('Not signed in. Run oxint login.')
@@ -222,16 +357,51 @@ def run(argv=None):
             print('Local session removed.' + (' Could not revoke the remote session; revoke it from your OXINT account.' if warning else ' Signed out.')); return 0
         if args.command=='status':
             result=request(base,'/api/cli',token=token)
-            print('Signed in as',result.get('fullName') or result.get('clientId')); print('Free lookups:',result.get('dailyFreeRemaining'),'of',result.get('dailyFreeEffectiveLimit'),'remaining. Resets at midnight UTC.'); return 0
+            print('Signed in as',clean(result.get('fullName') or result.get('clientId') or 'Account')); print('Daily free searches:',result.get('dailyFreeRemaining'),'of',result.get('dailyFreeEffectiveLimit'),'remaining. Resets at midnight UTC.');
+            if result.get('passActive'): print("An active time pass may set its own daily fair-use allowance.")
+            print('Other usage depends on your plan and wallet; CLI search uses this allowance only.'); return 0
         if args.command=='account':
-            account_details(request(base,'/api/cli?details=1',token=token),args.json); return 0
+            if args.json and args.section: raise RuntimeError('Use --json for the full account, or choose a section without --json.')
+            account_details(request(base,'/api/cli?details=1',token=token),args.json,args.section); return 0
         if args.command=='search':
-            result=request(base,'/api/cli/search',token=token,payload={'query':args.query}); result.setdefault('oxintAttribution',ATTRIBUTION)
-            print(json.dumps(result,indent=2,ensure_ascii=False))
-            if result.get('dailyFreeRemaining') is not None: print('Free lookups remaining today:', result['dailyFreeRemaining'], '(UTC)', file=sys.stderr)
-            return 0
-    except (RuntimeError, ValueError) as e:
-        print('OXINT:',str(e),file=sys.stderr); return 1
+            if args.interactive and args.query: raise RuntimeError('Use a query or --interactive, not both.')
+            query=args.query
+            if args.interactive:
+                if not sys.stdin.isatty(): raise RuntimeError('--interactive requires a terminal.')
+                try: query=input('Search query: ').strip()
+                except EOFError: raise RuntimeError('No search query entered.') from None
+            if not query or not query.strip(): raise RuntimeError('Enter a search query. Run oxint search --help.')
+            if args.limit is not None and not 1<=args.limit<=100: raise RuntimeError('Limit must be between 1 and 100.')
+            if args.limit is not None:
+                info=request(base,'/api/cli',token=token)
+                if info.get('cliSearchOptionsVersion')!=1: raise RuntimeError('This site needs an update before it can use --limit; no search was sent.')
+            output_file=None
+            if args.output:
+                try:
+                    fd=os.open(args.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+                    output_file=os.fdopen(fd,'w',encoding='utf-8')
+                except OSError: raise RuntimeError('Cannot create output file. It must not already exist and its directory must be writable; no search was sent.') from None
+            try:
+                payload={'query':query}
+                if args.limit is not None: payload['limit']=args.limit
+                result=request(base,'/api/cli/search',token=token,payload=payload); result.setdefault('oxintAttribution',ATTRIBUTION)
+                json_text=json.dumps(result,indent=2,ensure_ascii=False)
+                if output_file:
+                    output_file.write(json_text+'\n'); output_file.close(); output_file=None
+                    print('Full JSON saved to a new file. Protect it as sensitive data.',file=sys.stderr)
+                print(render_search(result) if args.hrs else json_text)
+                if not args.hrs and result.get('dailyFreeRemaining') is not None: print('Daily free searches remaining:', result['dailyFreeRemaining'], '(resets midnight UTC)', file=sys.stderr)
+                return 0
+            except Exception:
+                if output_file:
+                    st=os.fstat(output_file.fileno());output_file.close()
+                    try:
+                        current=os.lstat(args.output)
+                        if current.st_ino==st.st_ino and current.st_dev==st.st_dev: os.unlink(args.output)
+                    except OSError: pass
+                raise
+    except (RuntimeError, ValueError, OSError) as e:
+        print('OXINT:',str(e) if not isinstance(e,OSError) else 'Could not write the output file.',file=sys.stderr); return 1
     return 0
 
 def main(): sys.exit(run())

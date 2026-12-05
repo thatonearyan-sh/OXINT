@@ -127,7 +127,7 @@ class CliTest(unittest.TestCase):
     def test_help_contains_modules_cost_boundaries_and_examples(self):
         output=io.StringIO()
         with redirect_stdout(output), self.assertRaises(SystemExit): cli.run(['--help'])
-        for expected in ('oxint account --json','batch','SSL','cache hits','daily allowance'):
+        for expected in ('oxint account --json','batch','SSL','cache hits','daily free allowance'):
             self.assertIn(expected.lower(),output.getvalue().lower())
         output=io.StringIO()
         with redirect_stdout(output), self.assertRaises(SystemExit): cli.run(['help','search'])
@@ -180,4 +180,58 @@ class CliTest(unittest.TestCase):
         with patch.dict(os.environ,{'OXINT_SITE_URL':'http://example.org'}),redirect_stderr(output):self.assertEqual(cli.run(['status']),1)
         fake=types.SimpleNamespace(get_keyring=lambda:types.SimpleNamespace(priority=1))
         with patch.dict(sys.modules,{'keyring':fake}), self.assertRaises(RuntimeError):cli.store()
+
+class NewFeaturesTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        self.requests=[]
+        self.backend=types.SimpleNamespace(get_password=lambda s,k:'session',set_password=lambda *a:None,delete_password=lambda *a:None)
+        self.fixture={'results':[{'query':'x','totalResults':1,'totalDatabases':1,'databases':[{'database':'test\x1b[31m','records':[{'password':'DO_NOT_PRINT','nested':{'token':'DO_NOT_PRINT'},'email':'test@example.org'}]}]}], 'dailyFreeRemaining':3}
+    def run_cli(self,args,capability=True):
+        def request(base,path,token=None,payload=None,method=None):
+            self.requests.append((path,payload))
+            if path=='/api/cli':return {'cliSearchOptionsVersion':1} if capability else {}
+            return self.fixture.copy()
+        stdout=io.StringIO();stderr=io.StringIO()
+        with patch.object(cli,'store',return_value=self.backend),patch.object(cli,'request',side_effect=request),redirect_stdout(stdout),redirect_stderr(stderr):
+            code=cli.run(args)
+        return code,stdout.getvalue(),stderr.getvalue()
+    def test_supplied_title_frames_and_plain_fallback(self):
+        import re
+        from oxint import _ui
+        self.assertEqual([len(row) for row in _ui.TITLE], [39]*6)
+        for elapsed in (0, .5, .8, 1.2, 1.5, 1.8):
+            for columns in (40, 59, 80):
+                frame=_ui.title_frame(elapsed,columns)
+                self.assertEqual(len(frame),6)
+                self.assertTrue(all(len(re.sub(r'\x1b\[[0-9;]*m','',row)) <= columns-1 for row in frame))
+        output=io.StringIO()
+        with patch('shutil.get_terminal_size',return_value=os.terminal_size((80,24))),patch.dict(os.environ,{'NO_COLOR':'1'}),redirect_stdout(output): _ui.show_title()
+        self.assertIn(_ui.TITLE[0],output.getvalue());self.assertNotIn('\x1b',output.getvalue())
+        output=io.StringIO()
+        with patch('shutil.get_terminal_size',return_value=os.terminal_size((30,24))),redirect_stdout(output): _ui.show_title()
+        self.assertEqual(output.getvalue(),'OXINT\n')
+    def test_json_and_summary_do_not_repeat_search(self):
+        code,out,err=self.run_cli(['search','x']);self.assertEqual(code,0);self.assertEqual(json.loads(out)['results'][0]['query'],'x');self.assertEqual(len(self.requests),1)
+        self.requests.clear();code,out,err=self.run_cli(['search','x','--hrs']);self.assertEqual(code,0);self.assertIn('test@example.org',out);self.assertNotIn('DO_NOT_PRINT',out);self.assertNotIn('\x1b',out);self.assertEqual(len(self.requests),1)
+    def test_limit_and_no_overwrite_are_fail_safe(self):
+        from pathlib import Path
+        target=Path(self.tmp.name)/'out.json';target.write_text('existing')
+        code,out,err=self.run_cli(['search','x','--output',str(target)]);self.assertEqual(code,1);self.assertEqual(target.read_text(),'existing');self.assertEqual(self.requests,[])
+        code,out,err=self.run_cli(['search','x','--limit','5'],False);self.assertEqual(code,1);self.assertEqual([x[0] for x in self.requests],['/api/cli'])
+        self.requests.clear();target.unlink();code,out,err=self.run_cli(['search','x','--limit','5','--output',str(target)]);self.assertEqual(code,0);self.assertEqual(self.requests[-1][1]['limit'],5);self.assertEqual(json.loads(target.read_text())['dailyFreeRemaining'],3)
+        if os.name!='nt': self.assertEqual(target.stat().st_mode & 0o777,0o600)
+    def test_api_workspace_is_read_only_and_uses_separate_store(self):
+        saved={}; calls=[]
+        vault=types.SimpleNamespace(set_password=lambda s,k,v:saved.update({(s,k):v}),get_password=lambda s,k:saved.get((s,k)),delete_password=lambda s,k:saved.pop((s,k)))
+        class Client:
+            def __init__(self,key,base_url=None): self.key=key;self.base_url=base_url or 'https://example.org/api/v1'
+            def account(self): calls.append(('account',self.key));return {'ok':True}
+            def estimate(self,payload): calls.append(('estimate',payload));return {'estimatedCostUsd':0.1}
+        output=io.StringIO()
+        with patch.object(cli,'store',return_value=vault),patch.object(cli,'Oxint',Client),patch.object(cli.getpass,'getpass',return_value='private-key'),patch.object(sys.stdin,'isatty',return_value=True),redirect_stdout(output),redirect_stderr(output):
+            self.assertEqual(cli.run(['api','login']),0);self.assertEqual(cli.run(['api','estimate','example']),0);self.assertEqual(cli.run(['api','logout']),0)
+        self.assertEqual(calls,[('account','private-key'),('estimate',{'query':'example'})]);self.assertFalse(saved);self.assertNotIn('private-key',output.getvalue())
+
 if __name__ == '__main__': unittest.main()
