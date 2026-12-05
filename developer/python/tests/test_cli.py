@@ -133,6 +133,48 @@ class CliTest(unittest.TestCase):
         with redirect_stdout(output), self.assertRaises(SystemExit): cli.run(['help','search'])
         self.assertIn('never paid wallet fallback',output.getvalue())
 
+    def test_update_prompt_yes_no_offline_and_noninteractive(self):
+        def attempt(latest, answer, interactive=True, error=None):
+            output=io.StringIO();output.isatty=lambda:interactive
+            with patch.object(cli.sys.stdin,'isatty',return_value=interactive), redirect_stdout(output), \
+                 patch.dict(os.environ, {'OXINT_NO_UPDATE_CHECK':'0'}), \
+                 patch.object(cli,'installed_version',return_value='1.2.0'), \
+                 patch.object(cli,'latest_release',side_effect=error,return_value=latest) as check, \
+                 patch.object(cli,'update',return_value=0) as update, \
+                 patch('builtins.input',return_value=answer) as prompt:
+                rc=cli.offer_update()
+            return rc, output.getvalue(), check, update, prompt
+        for answer in ('n','','no'):
+            rc,text,check,update,prompt=attempt('1.2.1',answer)
+            self.assertEqual(rc,0);self.assertIn('Update skipped',text);update.assert_not_called();prompt.assert_called_once()
+        rc,text,check,update,prompt=attempt('1.2.1','YES');update.assert_called_once();self.assertIn('1.2.1',text)
+        rc,text,check,update,prompt=attempt('1.2.0','y');self.assertIn('up to date',text);prompt.assert_not_called();update.assert_not_called()
+        rc,text,check,update,prompt=attempt(None,'y',error=OSError('offline'));self.assertIn('Could not check',text);prompt.assert_not_called();update.assert_not_called()
+        rc,text,check,update,prompt=attempt('1.2.1','y',interactive=False);check.assert_not_called();prompt.assert_not_called();update.assert_not_called()
+        rc,text,check,update,prompt=attempt('1.2.1\x1b','y');self.assertIn('Could not check',text);prompt.assert_not_called()
+
+    def test_update_check_version_comparison_and_registry_request(self):
+        from oxint import _update
+        self.assertTrue(_update.is_newer('1.2.9','1.10.0'))
+        self.assertFalse(_update.is_newer('1.2.0','1.2.0'))
+        self.assertFalse(_update.is_newer('2.0.0','1.99.0'))
+        for x in ('1.2.3rc1','1.2.3\x1b','4.2','1.2.3;bad'):
+            with self.assertRaises(ValueError): _update.version_tuple(x)
+        mock_response=types.SimpleNamespace(__enter__=lambda x:x, __exit__=lambda *a:None)
+        class Response:
+            def __enter__(self):return self
+            def __exit__(self,*a):pass
+            def read(self,size):return b'{"info":{"version":"1.2.3"}}'
+        with patch.object(_update,'build_opener') as opener:
+            opener.return_value.open.return_value=Response()
+            self.assertEqual(_update.latest_release(),'1.2.3')
+            req=opener.return_value.open.call_args.args[0]
+            self.assertEqual(req.full_url,'https://pypi.org/pypi/oxint/json')
+            self.assertIsNone(req.get_header('Authorization'))
+            self.assertEqual(opener.return_value.open.call_args.kwargs['timeout'],3)
+        output=io.StringIO()
+        with patch.object(cli,'latest_release',side_effect=AssertionError('no network for --help')), redirect_stdout(output), self.assertRaises(SystemExit): cli.run(['--help'])
+
     def test_refuses_unsafe_site_or_plaintext_backend(self):
         output=io.StringIO()
         with patch.dict(os.environ,{'OXINT_SITE_URL':'http://example.org'}),redirect_stderr(output):self.assertEqual(cli.run(['status']),1)

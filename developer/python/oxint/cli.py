@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from ._transport import verified_https_handler
 from ._help import OVERVIEW
+from ._update import latest_release, is_newer
 
 ATTRIBUTION = 'https://t.me/thatonearyan'
 class NoRedirect(HTTPRedirectHandler):
@@ -93,8 +94,29 @@ def update():
         raise RuntimeError('Could not start the package manager. Check your Python or pipx installation.') from None
     if result.returncode:
         raise RuntimeError('Update failed. See the package manager message above; no administrator privileges were requested.')
-    print('Update complete. Run oxint --version to check the installed version.')
+    print('Package manager finished. Run oxint --version to check the installed version.')
     return 0
+
+def offer_update():
+    # Never prompt or make this background request in scripts or redirected output.
+    if not sys.stdin.isatty() or not sys.stdout.isatty() or os.environ.get('OXINT_NO_UPDATE_CHECK') == '1': return 0
+    current = installed_version()
+    try:
+        latest = latest_release()
+        newer = is_newer(current, latest)
+    except (OSError, ValueError, KeyError, TypeError):
+        print('\nCould not check for updates. You can run oxint update later.'); return 0
+    if not newer:
+        print(f'\nOXINT {current} is up to date.'); return 0
+    print(f'\nOXINT {latest} is available (installed: {current}).')
+    try: answer=input('Update now? [y/N] ').strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print('\nUpdate skipped.'); return 0
+    if answer not in ('y','yes'):
+        print('Update skipped. Run oxint update whenever you are ready.'); return 0
+    try: return update()
+    except RuntimeError as e:
+        print('OXINT:',str(e),file=sys.stderr); return 1
 
 def _clean(value):
     return ''.join(ch for ch in str(value) if ch.isprintable())
@@ -160,7 +182,9 @@ def run(argv=None):
     search=sub.add_parser('search',help='Search one query using the daily allowance',description='Search one query in smart mode (up to 100 results). Uses your shared daily allowance only, never paid wallet fallback. Results are JSON and may contain sensitive information.',epilog='Examples: oxint search "person@example.org"  |  oxint search "Example Name"\nQuote queries with spaces. Shell history may retain the query.')
     search.add_argument('query',help='One search query (quote queries containing spaces)')
     if argv is None: argv=sys.argv[1:]
-    if not argv: print(OVERVIEW); return 0
+    if not argv:
+        print(OVERVIEW)
+        return offer_update()
     if argv[0] == 'help': argv = ([argv[1], '--help'] if len(argv) == 2 else ['--help'])
     args=parser.parse_args(argv)
     try:

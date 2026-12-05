@@ -27,7 +27,7 @@ test('CLI update acts only on its own global npm installation', {skip:process.pl
     const globalRoot=path.join(temp,'global'); const installed=path.join(globalRoot,'@thatonearyan','oxint'); const bin=path.join(temp,'bin');
     fs.mkdirSync(installed,{recursive:true}); fs.mkdirSync(bin,{recursive:true});
     const own=path.dirname(fileURLToPath(import.meta.url));
-    for(const file of ['cli.js','help-text.js','account.js','package.json']) fs.copyFileSync(path.join(own,file),path.join(installed,file));
+    for(const file of ['cli.js','help-text.js','account.js','update-check.js','package.json']) fs.copyFileSync(path.join(own,file),path.join(installed,file));
     const log=path.join(temp,'npm-log');
     fs.writeFileSync(path.join(bin,'npm'),`#!/bin/sh\nif [ "$1" = root ]; then printf '%s\\n' "$TEST_GLOBAL_ROOT"; else printf '%s\\n' "$*" > "$TEST_NPM_LOG"; fi\n`,{mode:0o755});
     const env={...process.env,PATH:bin,TEST_GLOBAL_ROOT:globalRoot,TEST_NPM_LOG:log,OXINT_SITE_URL:'invalid'};
@@ -36,7 +36,7 @@ test('CLI update acts only on its own global npm installation', {skip:process.pl
     result=spawnSync(process.execPath,[path.join(own,'cli.js'),'update'],{env,encoding:'utf8'});
     assert.equal(result.status,1); assert.match(result.stderr,/not a global install/);
     result=spawnSync(process.execPath,[path.join(installed,'cli.js'),'--version'],{env,encoding:'utf8'});
-    assert.equal(result.status,0);assert.match(result.stdout,/oxint 1\.2\.0/);
+    assert.equal(result.status,0);assert.match(result.stdout,/oxint 1\.2\.1/);
   } finally { fs.rmSync(temp,{recursive:true,force:true}); }
 });
 
@@ -51,4 +51,16 @@ test('account formatting is scoped and excludes secrets, with compatibility chec
     assert.throws(()=>showAccount({dailyFreeRemaining:5},false),/site does not yet/);
     lines.length=0;showAccount({...fixture,creditsUsd:0,passType:'monthly',passActive:false},false);assert.match(lines.join('\n'),/\$0\.0000/);assert.match(lines.join('\n'),/inactive\/expired/);
   } finally {console.log=original}
+});
+
+test('interactive update check requires confirmation and skips offline or piped use', async () => {
+ const {offerUpdate,isNewer}=await import('./update-check.js');
+ assert.equal(isNewer('1.2.9','1.10.0'),true);assert.equal(isNewer('1.2.0','1.2.0'),false);assert.throws(()=>isNewer('1.2.0','1.2.3\x1b'));
+ let calls=0,questions=0,updates=0,lines=[];
+ const opts={current:'1.2.0',interactive:true,check:async()=>{calls++;return '1.2.1'},ask:async()=>{questions++;return 'n'},performUpdate:()=>{updates++},print:v=>lines.push(v)};
+ await offerUpdate(opts);assert.equal(calls,1);assert.equal(questions,1);assert.equal(updates,0);assert.match(lines.join(' '),/Update skipped/);
+ opts.ask=async()=>{questions++;return 'YES'};await offerUpdate(opts);assert.equal(updates,1);
+ opts.check=async()=>{throw Error('offline')};await offerUpdate(opts);assert.match(lines.join(' '),/Could not check/);assert.equal(updates,1);
+ opts.interactive=false;opts.check=async()=>{throw Error('should not check')};await offerUpdate(opts);assert.equal(updates,1);
+ opts.interactive=true;opts.check=async()=> '1.2.0';opts.ask=async()=>{throw Error('no prompt expected')};await offerUpdate(opts);assert.match(lines.join(' '),/up to date/);
 });

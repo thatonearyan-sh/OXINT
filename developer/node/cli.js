@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { overview } from './help-text.js';
 import { showAccount } from './account.js';
+import { offerUpdate } from './update-check.js';
 const attribution='https://t.me/thatonearyan';
 const [command,...args]=process.argv.slice(2);
 const help=overview;
@@ -18,7 +19,7 @@ const commandHelp={
  logout:'oxint logout — Revoke this CLI session and remove its locally stored token, without deleting your account.',
  'get-key':'oxint get-key — Open API-key plans and management. API keys are separate and API calls may be billable.'
 };
-if(!command||command==='--help'||command==='-h'){console.log(help);process.exit(0)}
+if(command==='--help'||command==='-h'){console.log(help);process.exit(0)}
 if(command==='help'){console.log(args.length===1?(commandHelp[args[0]]||help):help);process.exit(0)}
 if(command==='--version'||command==='-v'){console.log('oxint '+JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version);process.exit(0)}
 if(args.includes('--help')||args.includes('-h')){console.log(commandHelp[command]||help);process.exit(0)}
@@ -44,11 +45,13 @@ function update(){
  console.log('Updating OXINT using your global npm installation…');
  const result=spawnSync(npm,['install','-g','@thatonearyan/oxint'],{stdio:'inherit',...(process.platform==='win32'?{shell:true}:{})});
  if(result.error||result.status!==0)throw Error('Update failed. See the npm message above.');
- console.log('Update complete. Run oxint --version to check the installed version.');
+ console.log('Package manager finished. Run oxint --version to check the installed version.');
 }
 
 try{
- if(command==='update'){update();process.exit(0)}
+ if(!command){console.log(help);const current=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version;await offerUpdate({current,interactive:Boolean(process.stdin.isTTY&&process.stdout.isTTY),performUpdate:update});process.exitCode=0}
+ else if(command==='update'){update();process.exit(0)}
+ if(!command)process.exit(0);
  const base=site();
  if(command==='get-key'){const url=base+'/api-access';console.log('Open API-key plans:',url);open(url);process.exit(0)}
  if(!['login','status','account','logout','search'].includes(command))throw Error('Unknown command. Run oxint --help.');
