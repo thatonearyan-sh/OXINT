@@ -996,7 +996,7 @@ export function PanAnalyzerView({
                     setAddrStateFilter(""); setAddrCityFilter("");
                     const cObj = ADDRESS_COUNTRIES.find((c) => c.code === nextCountry) || ADDRESS_COUNTRIES[0];
                     const firstState = cObj.states[0];
-                    const firstCity = firstState.cities[0];
+                    const firstCity = firstState.cities.find((city) => Boolean(city.postalPrefix)) || firstState.cities[0];
                     setAddrState(firstState.state);
                     setAddrCity(firstCity.city);
                     setGeneratedAddresses(
@@ -1019,7 +1019,7 @@ export function PanAnalyzerView({
                     setAddrState(nextState);
                     setAddrCityFilter("");
                     const sObj = currentCountrySpec.states.find((s) => s.state === nextState) || currentCountrySpec.states[0];
-                    const firstCity = sObj.cities[0];
+                    const firstCity = sObj.cities.find((city) => Boolean(city.postalPrefix)) || sObj.cities[0];
                     setAddrCity(firstCity.city);
                     setGeneratedAddresses(
                       generateSyntheticAddresses({
@@ -1155,7 +1155,7 @@ export function PanAnalyzerView({
           </div>
 
           <p style={{ margin: 0, fontSize: "0.76rem", color: "var(--slate-subtle)" }}>
-            Synthetic details for testing only; not verified for delivery. Postal codes can be missing or approximate. Phone values may resemble real numbers. Location data: Wikidata / mindstellar (CC0).
+            Synthetic details for testing only; not verified for delivery. PINs and postal codes are approximate or may be unavailable. Phone values are fictional examples; India and UAE use invalid placeholders. Location data: Wikidata / mindstellar (CC0) and <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).
           </p>
         </div>
       )}

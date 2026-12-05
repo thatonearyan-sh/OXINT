@@ -82,14 +82,20 @@ export function guardV1ApiRequest(endpoint: string, consume: boolean, handle: (c
         });
       }
       phase = performance.now(); stage = "limits";
+      let rate: ApiRateLimitOutcome;
       if (!consume) {
-        const readRate = await enforceReadRateLimits(key._id);
+        // These are independent buckets. Read them together without changing work-quota counts.
+        const [readRate, currentRate] = await Promise.all([
+          enforceReadRateLimits(key._id), getCurrentRateRemaining(key._id, key),
+        ]);
         if (!readRate.allowed) {
           headers = readRate.headers;
           throw new ApiError(429, "API_RATE_LIMIT", "Status check rate limit exceeded.", { retryAfterSec: readRate.retryAfterSec });
         }
+        rate = currentRate;
+      } else {
+        rate = await enforceApiKeyRateLimits(key._id, key);
       }
-      const rate = await (consume ? enforceApiKeyRateLimits(key._id, key) : getCurrentRateRemaining(key._id, key));
       headers = rate.headers;
       if (!rate.allowed) {
         throw new ApiError(429, "API_RATE_LIMIT", "Rate limit exceeded.", {

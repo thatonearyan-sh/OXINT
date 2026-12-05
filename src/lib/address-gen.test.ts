@@ -40,3 +40,25 @@ test("expanded location coverage includes all Indian states and UTs and seven co
   assert.equal(result.city, "Bokaro Steel City");
   assert.equal(result.postalCode, "827013");
 });
+
+test("Indian city PIN examples include sourced Bihar matches and fictional phone placeholders", () => {
+  for (const [city, pin] of [["Patna", "800001"], ["Bhagalpur", "812001"], ["Munger", "811201"]]) {
+    const row = generateSyntheticAddresses({ countryCode: "IN", stateName: "Bihar", cityName: city, count: 1 })[0];
+    assert.equal(row.city, city);
+    assert.equal(row.postalCode, pin);
+    assert.equal(row.phone, "+91 0000000000");
+  }
+  const random = generateSyntheticAddresses({ countryCode: "IN", stateName: "Bihar", count: 20 });
+  assert(random.every(row => /^\d{6}$/.test(row.postalCode)));
+});
+
+test("phone fixtures use reserved ranges or explicit invalid placeholders across all countries", () => {
+  const patterns: Record<string, RegExp> = {
+    IN: /^\+91 0{10}$/, US: /^\+1 202-555-01\d{2}$/, CA: /^\+1 416-555-01\d{2}$/,
+    UK: /^\+44 7700 900\d{3}$/, DE: /^\+49 30 23125 \d{3}$/,
+    AU: /^\+61 491 570 (006|110|156|157|158|159|313|737)$/, AE: /^\+971 0{9}$/,
+  };
+  for (const [countryCode, pattern] of Object.entries(patterns)) {
+    for (const row of generateSyntheticAddresses({ countryCode, count: 20 })) assert.match(row.phone, pattern);
+  }
+});

@@ -1,8 +1,9 @@
 import locationData from "../data/locations.ts";
+import indiaPostal from "../data/india-postal.ts";
 
 /**
  * Offline Country -> State -> City synthetic address & persona generator.
- * Uses realistic postal ranges, city localities, and phone formatting for test/OPSEC workflows.
+ * Postal codes are approximate; phone examples are fictional or deliberately invalid.
  */
 
 export interface CitySpec {
@@ -235,7 +236,7 @@ export const ADDRESS_COUNTRIES: CountrySpec[] = [...LEGACY_COUNTRIES, ...extraCo
     if (!state) { state = { state: region.state, stateCode: region.stateCode, cities: [] }; states.push(state); }
     for (const [city, postal] of region.cities) {
       if (!state.cities.some(existing => existing.city.toLowerCase() === city.toLowerCase())) {
-        state.cities.push({ city, localities: ["Test locality"], postalPrefix: postal, postalMode: "data", phonePrefix: "" });
+        state.cities.push({ city, localities: ["Test locality"], postalPrefix: postal || (country.code === "IN" ? indiaPostal[state.stateCode]?.[city.toLowerCase()] || "" : ""), postalMode: "data", phonePrefix: "" });
       }
     }
   }
@@ -261,18 +262,15 @@ function buildPostalCode(spec: CitySpec): string {
   return `${spec.postalPrefix}${tail}`;
 }
 
-function buildPhone(countryCode: string, phonePrefix: string): string {
-  if (!phonePrefix) return "Not provided";
-  if (countryCode === "IN") {
-    return `${phonePrefix}${String(randInt(10000000, 99999999))}`;
-  }
-  if (countryCode === "US") {
-    return `${phonePrefix}-${randInt(200, 989)}-${randInt(1000, 9999)}`;
-  }
-  if (countryCode === "UK") {
-    return `${phonePrefix}${randInt(10, 99)} ${randInt(100000, 999999)}`;
-  }
-  return `${phonePrefix}${randInt(10000000, 99999999)}`;
+/** Fictional ranges where available. IN and AE use explicitly invalid placeholders. */
+function buildPhone(countryCode: string): string {
+  if (countryCode === "US") return `+1 202-555-01${String(randInt(0, 99)).padStart(2, "0")}`;
+  if (countryCode === "CA") return `+1 416-555-01${String(randInt(0, 99)).padStart(2, "0")}`;
+  if (countryCode === "UK") return `+44 7700 900${String(randInt(0, 999)).padStart(3, "0")}`;
+  if (countryCode === "DE") return `+49 30 23125 ${String(randInt(0, 999)).padStart(3, "0")}`;
+  if (countryCode === "AU") return `+61 491 570 ${pick(["006", "110", "156", "157", "158", "159", "313", "737"])}`;
+  if (countryCode === "AE") return "+971 000000000";
+  return "+91 0000000000";
 }
 
 /** Generate N synthetic addresses matching a specific Country -> State -> City selection. */
@@ -285,8 +283,9 @@ export function generateSyntheticAddresses(opts: {
   const country = ADDRESS_COUNTRIES.find((c) => c.code === opts.countryCode) || ADDRESS_COUNTRIES[0];
   const stateObj =
     (opts.stateName ? country.states.find((s) => s.state === opts.stateName) : null) || pick(country.states);
-  const cityObj =
-    (opts.cityName ? stateObj.cities.find((c) => c.city === opts.cityName) : null) || pick(stateObj.cities);
+  const knownPostalCities = stateObj.cities.filter((c) => Boolean(c.postalPrefix));
+  const cityObj = (opts.cityName ? stateObj.cities.find((c) => c.city === opts.cityName) : null)
+    || pick(knownPostalCities.length ? knownPostalCities : stateObj.cities);
 
   const count = Math.max(1, Math.min(20, opts.count ?? 1));
   const out: GeneratedAddress[] = [];
@@ -314,7 +313,7 @@ export function generateSyntheticAddresses(opts: {
       postalCode: buildPostalCode(cityObj),
       country: country.name,
       countryCode: country.code,
-      phone: buildPhone(country.code, cityObj.phonePrefix),
+      phone: buildPhone(country.code),
       dob: `${year}-${month}-${day}`,
     });
   }
