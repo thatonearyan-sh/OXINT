@@ -70,6 +70,35 @@ class CliTest(unittest.TestCase):
         self.assertTrue(handler._context.check_hostname)
         self.assertTrue(handler._context.get_ca_certs())
 
+    def test_update_uses_running_python_without_account_or_keyring(self):
+        with patch.object(cli, 'store', side_effect=AssertionError('keyring not needed')), \
+             patch.object(cli, 'site_url', side_effect=AssertionError('site not needed')), \
+             patch.object(cli.Path, 'is_file', return_value=False), \
+             patch.object(cli.subprocess, 'run', return_value=types.SimpleNamespace(returncode=0)) as run, \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.run(['update']),0)
+            run.assert_called_once_with([sys.executable,'-m','pip','install','--upgrade','oxint'],check=False)
+
+    def test_pipx_update_and_failure(self):
+        with patch.object(cli.Path, 'is_file', return_value=True), patch.object(cli.shutil,'which',return_value='/test/pipx'), \
+             patch.object(cli.subprocess,'run',return_value=types.SimpleNamespace(returncode=0)) as run, redirect_stdout(io.StringIO()):
+            self.assertEqual(cli.run(['update']),0)
+            run.assert_called_once_with(['/test/pipx','upgrade','oxint'],check=False)
+        output=io.StringIO()
+        with patch.object(cli.Path, 'is_file', return_value=False), \
+             patch.object(cli.subprocess,'run',return_value=types.SimpleNamespace(returncode=1)), \
+             redirect_stdout(output),redirect_stderr(output):
+            self.assertEqual(cli.run(['update']),1)
+        self.assertIn('Update failed',output.getvalue())
+        self.assertNotIn('Update complete',output.getvalue())
+
+    def test_version_flag(self):
+        output=io.StringIO()
+        with patch.object(cli,'installed_version',return_value='1.2.3'), redirect_stdout(output):
+            with self.assertRaises(SystemExit) as done: cli.run(['--version'])
+        self.assertEqual(done.exception.code,0)
+        self.assertEqual(output.getvalue().strip(),'oxint 1.2.3')
+
     def test_refuses_unsafe_site_or_plaintext_backend(self):
         output=io.StringIO()
         with patch.dict(os.environ,{'OXINT_SITE_URL':'http://example.org'}),redirect_stderr(output):self.assertEqual(cli.run(['status']),1)

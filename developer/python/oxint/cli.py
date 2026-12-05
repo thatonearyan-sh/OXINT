@@ -3,6 +3,10 @@ import argparse
 import socket
 import ssl
 import json
+import shutil
+import subprocess
+from importlib import metadata
+from pathlib import Path
 import os
 import sys
 import webbrowser
@@ -68,9 +72,34 @@ def store():
         return keyring
     except Exception: raise RuntimeError('A secure system credential store is unavailable. Set up your OS keyring and try again; no session was saved.') from None
 
+def installed_version():
+    try: return metadata.version('oxint')
+    except metadata.PackageNotFoundError: return 'development'
+
+def update():
+    # Use the same interpreter that runs this CLI; never require a keyring or login.
+    # pipx owns its environments, so let pipx update those rather than bypassing it.
+    if (Path(sys.prefix) / 'pipx_metadata.json').is_file():
+        executable = shutil.which('pipx')
+        if not executable:
+            raise RuntimeError('This looks like a pipx installation, but pipx is not on PATH. Run pipx upgrade oxint.')
+        command = [executable, 'upgrade', 'oxint']
+    else:
+        command = [sys.executable, '-m', 'pip', 'install', '--upgrade', 'oxint']
+    print('Updating OXINT using your existing Python environment…', flush=True)
+    try: result = subprocess.run(command, check=False)
+    except OSError:
+        raise RuntimeError('Could not start the package manager. Check your Python or pipx installation.') from None
+    if result.returncode:
+        raise RuntimeError('Update failed. See the package manager message above; no administrator privileges were requested.')
+    print('Update complete. Run oxint --version to check the installed version.')
+    return 0
+
 def run(argv=None):
     parser=argparse.ArgumentParser(prog='oxint',description='OXINT account access and free lookups.',epilog='API keys are separate. Get one at oxint get-key. Created by t.me/thatonearyan.')
+    parser.add_argument('--version', action='version', version='oxint '+installed_version())
     sub=parser.add_subparsers(dest='command',required=True)
+    sub.add_parser('update',help='Update OXINT in its existing Python environment')
     sub.add_parser('login',help='Open OXINT and sign in using your account passcode')
     sub.add_parser('status',help='Show account and remaining free allowance')
     sub.add_parser('logout',help='Sign out and remove the saved session')
@@ -81,6 +110,7 @@ def run(argv=None):
     if not argv: parser.print_help(); return 0
     args=parser.parse_args(argv)
     try:
+        if args.command=='update': return update()
         base=site_url(); service='oxint-cli:'+base
         if args.command=='get-key':
             url=base+'/api-access'; print('Open API-key plans:',url); webbrowser.open(url); return 0

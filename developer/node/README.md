@@ -17,3 +17,5 @@ console.log(await client.account());
 SDK methods include account, health, usage, estimate, search, enrich and tools. Billable methods support optional idempotency keys. Successful SDK responses include a separate `oxintAttribution` field; existing response fields are preserved. `OXINT_API_BASE_URL` selects the SDK API base and `OXINT_SITE_URL` selects the CLI site origin. Use HTTPS except for localhost testing.
 
 The login prompt displays the passcode as you paste it; keep your screen and terminal recordings private. Typing it at the prompt does not put it in shell command history.
+
+Update a globally installed CLI with `oxint update` and check its version with `oxint --version`. For an older CLI that doesn't have `update` yet, use your original installer to upgrade once.
