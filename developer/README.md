@@ -17,7 +17,7 @@ console.log(await client.enrich({ type: 'ssl', value: 'example.org' }));
 
 ## Python SDK
 
-Requires Python 3.9+. Install the current PyPI SDK with `python -m pip install oxint`. The bundled 1.1 source adds the account CLI described above and can be installed with `python -m pip install ./python`.
+Requires Python 3.9+. Install the SDK and account CLI with `python -m pip install oxint`. You can also install the bundled source with `python -m pip install ./python`.
 
 ```python
 import os
@@ -30,12 +30,11 @@ print(client.enrich({'type': 'ssl', 'value': 'example.org'}))
 
 ## PHP SDK
 
-Requires PHP 8+, cURL and JSON. Use Composer's local path repository or include `php/src/OxintException.php` and `php/src/Client.php` in your project. Package publication is separate.
+Requires PHP 8+, cURL and JSON. Install with `composer require oxint/oxint`, or include the bundled PHP source directly.
 
 ```php
 <?php
-require 'php/src/OxintException.php';
-require 'php/src/Client.php';
+require 'vendor/autoload.php';
 $client = new \Oxint\Client(getenv('OXINT_API_KEY'));
 print_r($client->account());
 print_r($client->enrich(['type' => 'ssl', 'value' => 'example.org']));
