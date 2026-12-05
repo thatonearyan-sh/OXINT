@@ -36,7 +36,7 @@ test('CLI update acts only on its own global npm installation', {skip:process.pl
     result=spawnSync(process.execPath,[path.join(own,'cli.js'),'update'],{env,encoding:'utf8'});
     assert.equal(result.status,1); assert.match(result.stderr,/not a global install/);
     result=spawnSync(process.execPath,[path.join(installed,'cli.js'),'--version'],{env,encoding:'utf8'});
-    assert.equal(result.status,0);assert.match(result.stdout,/oxint 1\.2\.2/);
+    assert.equal(result.status,0);assert.match(result.stdout,/oxint 1\.2\.3/);
   } finally { fs.rmSync(temp,{recursive:true,force:true}); }
 });
 
