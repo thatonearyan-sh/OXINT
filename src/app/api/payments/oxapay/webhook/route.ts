@@ -57,7 +57,8 @@ export async function POST(req: NextRequest) {
       return new NextResponse("Amount mismatch", { status: 400 });
     }
     const paidAmt = payload.amount !== undefined ? Number(payload.amount) : undefined;
-    await fulfillPaidOrder(orderId, Number.isFinite(paidAmt) ? paidAmt : undefined);
+    const fulfilled = await fulfillPaidOrder(orderId, Number.isFinite(paidAmt) ? paidAmt : undefined);
+    if (!fulfilled || fulfilled.status !== "paid") return new NextResponse("Fulfillment unavailable", { status: 503 });
   }
 
   return new NextResponse("ok", { status: 200 });

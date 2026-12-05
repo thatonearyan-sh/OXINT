@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
-import { createAccessKeyRecord, type AccessKeyDoc } from "./access-control.ts";
-import { mintApiKey } from "./api-keys.ts";
-import { openSecret, sealSecret } from "./sealed-secret.ts";
+import type { ClientSession } from "mongodb";
+import { type AccessKeyDoc } from "./access-control.ts";
 import { hasResendConfigured, sendOrderReceiptEmail } from "./email.ts";
 import { getMongoDb } from "./mongo.ts";
 import {
@@ -41,8 +40,8 @@ export interface OrderDoc {
   oxapayPayUrl?: string;
   keyId?: string;
   apiKeyId?: string;
-  encryptedPasscode?: string;
-  encryptedApiSecret?: string;
+  apiKeyReady?: boolean;
+  apiKeyExpiresAt?: Date | null;
   paidAmountUsd?: number;
   emailSentAt?: Date;
   createdAt: Date;
@@ -57,13 +56,6 @@ export function hashClaimToken(token: string): string {
   return crypto.createHash("sha256").update(`oxint-claim:${token}`).digest("hex");
 }
 
-export function encryptOrderPasscode(plain: string): string {
-  return sealSecret(plain, "oxint-order-aes");
-}
-
-export function decryptOrderPasscode(payload: string): string | null {
-  return openSecret(payload, "oxint-order-aes");
-}
 
 export function verifyOxaPayHmac(rawBody: string, hmacHeader: string | null | undefined, merchantKey: string): boolean {
   if (!hmacHeader || !merchantKey) return false;
@@ -180,13 +172,14 @@ export async function inquireOxaPayPayment(
 }
 
 /** Atomically mark an order paid once and provision Package, Time Pass, Top-Up, Custom Modules, or Unlimited API Key. */
-export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number): Promise<OrderDoc | null> {
+export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number, outerSession?: ClientSession): Promise<OrderDoc | null> {
   const db = await getMongoDb();
   if (!db) return null;
   const orders = db.collection<OrderDoc>("orders");
 
+  const transact = async (session: ClientSession) => {
   const claimed = await orders.findOneAndUpdate(
-    { _id: orderId, status: "pending" },
+    { _id: orderId, status: { $in: ["pending", "expired"] }, targetKeyId: { $type: "string", $ne: "" } },
     {
       $set: {
         status: "paid",
@@ -196,11 +189,11 @@ export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number):
           : {}),
       },
     },
-    { returnDocument: "after" }
+    { returnDocument: "after", session }
   );
 
   if (!claimed) {
-    return orders.findOne({ _id: orderId });
+    return { order: await orders.findOne({ _id: orderId }, { session }), newlyPaid: false };
   }
 
   const keysCol = db.collection<AccessKeyDoc>("access_keys");
@@ -209,8 +202,8 @@ export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number):
 
   // Helper to apply upgrades onto an existing key doc cleanly without losing owned limits/perks
   const upgradeTargetAccount = async (targetId: string) => {
-    const existing = await keysCol.findOne({ _id: targetId });
-    if (!existing) return null;
+    const existing = await keysCol.findOne({ _id: targetId }, { session });
+    if (!existing) throw new Error("Order account no longer exists; contact support.");
 
     const existingOffers = sanitizeOffers(existing.allowedOffers);
     const mergedOffers = sanitizeOffers([...existingOffers, ...claimed.selectedOffers]);
@@ -241,7 +234,8 @@ export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number):
               active: true,
             },
           },
-        ]
+        ],
+        { session }
       );
       return existing;
     }
@@ -285,7 +279,8 @@ export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number):
               active: true,
             },
           },
-        ]
+        ],
+        { session }
       );
       return existing;
     }
@@ -308,7 +303,8 @@ export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number):
               active: true,
             },
           },
-        ]
+        ],
+        { session }
       );
       return existing;
     }
@@ -335,87 +331,25 @@ export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number):
             active: true,
           },
         },
-      ]
+      ],
+      { session }
     );
     return existing;
   };
 
-  // Unlimited API Key purchase (either bound to existing targetKeyId or provisions a starter client account too!)
+  // A purchased API key is minted only after its owner signs in and claims it.
+  // No recoverable copy of the API key is stored in the order.
   if (kind === "api_unlimited") {
     const apiPlan = getApiUnlimitedPlan(claimed.planId as ApiUnlimitedPlanId);
-    const expiresAt = apiPlan ? new Date(now.getTime() + apiPlan.durationDays * 86_400_000) : null;
-
-    let ownerKeyId = claimed.targetKeyId || "";
-    let clientId = claimed.clientId || "";
-    let encryptedPasscode: string | undefined;
-
-    if (!ownerKeyId) {
-      const createdAcct = await createAccessKeyRecord({
-        fullName: claimed.fullName || claimed.email || `API Client ${orderId}`,
-        email: claimed.email,
-        label: claimed.fullName || claimed.email || `API ${orderId}`,
-        allowedOffers: [...FREE_TIER_OFFERS],
-        maxSessions: 2,
-        creditsUsd: 0,
-        planTier: "free",
-        passType: "none",
-        maxQueryLimit: 100,
-        maxBatchSize: 1,
-        source: "oxapay",
-        buyerEmail: claimed.email,
-      });
-      ownerKeyId = createdAcct.key._id;
-      clientId = createdAcct.key.clientId || "";
-      encryptedPasscode = encryptOrderPasscode(createdAcct.passcode);
-    }
-
-    const minted = await mintApiKey({
-      ownerKeyId,
-      clientId: clientId || "CLIENT",
-      name: claimed.apiKeyName || apiPlan?.name || `Unlimited API ${orderId}`,
-      keyType: "unlimited",
-      allowedOffers: claimed.selectedOffers.length > 0 ? claimed.selectedOffers : [...FREE_TIER_OFFERS],
-      planDurationId: apiPlan?.id ?? "api_1m",
-      expiresAt,
-      chargeAccountFee: false,
-    });
-
-    const encryptedApiSecret = encryptOrderPasscode(minted.secret);
+    if (!apiPlan || !claimed.targetKeyId) throw new Error("Cannot activate API order.");
+    if (!await keysCol.findOne({ _id: claimed.targetKeyId }, { session })) throw new Error("Order account no longer exists; contact support.");
     const finalized = await orders.findOneAndUpdate(
       { _id: orderId },
-      {
-        $set: {
-          keyId: ownerKeyId,
-          clientId,
-          apiKeyId: minted.apiKey.id,
-          encryptedApiSecret,
-          ...(encryptedPasscode ? { encryptedPasscode } : {}),
-        },
-      },
-      { returnDocument: "after" }
+      { $set: { keyId: claimed.targetKeyId, clientId: claimed.clientId || "", apiKeyReady: true,
+        apiKeyExpiresAt: new Date(now.getTime() + apiPlan.durationDays * 86_400_000) } },
+      { returnDocument: "after", session }
     );
-
-    if (hasResendConfigured() && claimed.email) {
-      const claimEmail = await orders.findOneAndUpdate(
-        { _id: orderId, emailSentAt: { $exists: false } },
-        { $set: { emailSentAt: new Date() } }
-      );
-      if (claimEmail) {
-        await sendOrderReceiptEmail({
-          to: claimed.email,
-          fullName: claimed.fullName,
-          orderId,
-          purchaseKind: kind,
-          planId: claimed.planId,
-          amountUsd: claimed.amountUsd,
-          clientId,
-          passcode: encryptedPasscode ? decryptOrderPasscode(encryptedPasscode) : null,
-          apiKeySecret: minted.secret,
-        }).catch(() => undefined);
-      }
-    }
-
-    return finalized || claimed;
+    return { order: finalized || claimed, newlyPaid: true };
   }
 
   // Existing account upgrade (package, pass, topup, custom_offers)
@@ -425,132 +359,20 @@ export async function fulfillPaidOrder(orderId: string, paidAmountUsd?: number):
     const finalized = await orders.findOneAndUpdate(
       { _id: orderId },
       { $set: { keyId: claimed.targetKeyId, clientId: resolvedClientId } },
-      { returnDocument: "after" }
+      { returnDocument: "after", session }
     );
 
-    const targetEmail = claimed.email || updatedTarget?.email || updatedTarget?.buyerEmail;
-    if (hasResendConfigured() && targetEmail) {
-      const claimEmail = await orders.findOneAndUpdate(
-        { _id: orderId, emailSentAt: { $exists: false } },
-        { $set: { emailSentAt: new Date() } }
-      );
-      if (claimEmail) {
-        await sendOrderReceiptEmail({
-          to: targetEmail,
-          fullName: claimed.fullName || updatedTarget?.fullName,
-          orderId,
-          purchaseKind: kind,
-          planId: claimed.planId,
-          amountUsd: claimed.amountUsd,
-          creditedUsd: claimed.creditedUsd,
-          clientId: resolvedClientId,
-        }).catch(() => undefined);
-      }
-    }
-
-    return finalized || claimed;
+    return { order: finalized || claimed, newlyPaid: true };
   }
 
-  // Brand-new account creation from Checkout
-  let offersToGrant = claimed.selectedOffers;
-  let initialCredits = claimed.amountUsd;
-  let maxSessions = 2;
-  let dailyFreeLimit: number | null = null;
-  let planTier = "custom";
-  let passType: AccessKeyDoc["passType"] = "none";
-  let passExpiresAt: Date | null = null;
-  let passDailyLimit: number | null = null;
-  let maxQueryLimit = 10000;
-  let maxBatchSize = 25;
-  let freeApiKeySlots = 0;
-
-  if (kind === "package") {
-    const pkg = getPackagePlan(claimed.planId as PackagePlanId);
-    if (pkg) {
-      offersToGrant = pkg.offers;
-      initialCredits = pkg.includedCreditsUsd;
-      maxSessions = pkg.maxSessions;
-      dailyFreeLimit = pkg.dailyFreeLimit;
-      planTier = pkg.id;
-      maxQueryLimit = pkg.maxQueryLimit;
-    }
-  } else if (kind === "pass") {
-    const pass = getTimePassPlan(claimed.planId as TimePassPlanId);
-    if (pass) {
-      offersToGrant = pass.offers;
-      initialCredits = pass.bonusCreditsUsd;
-      maxSessions = pass.maxSessions;
-      planTier = pass.id;
-      passType = pass.passType;
-      passExpiresAt = pass.durationDays === null ? null : new Date(now.getTime() + pass.durationDays * 86_400_000);
-      passDailyLimit = pass.dailyFairUseLimit;
-      maxQueryLimit = pass.maxQueryLimit;
-      maxBatchSize = pass.maxBatchSize;
-      freeApiKeySlots = pass.freeApiKeySlots;
-    }
-  } else if (kind === "topup") {
-    const bonus = computeTopupBonus(claimed.amountUsd);
-    initialCredits = bonus.totalCreditedUsd;
-    offersToGrant = [...FREE_TIER_OFFERS];
-    maxQueryLimit = 500;
-  } else {
-    const topupBase = claimed.topupUsd ?? 0;
-    const bonus = topupBase >= 5 ? computeTopupBonus(topupBase) : { totalCreditedUsd: topupBase };
-    initialCredits = claimed.amountUsd + (bonus.totalCreditedUsd - topupBase);
+  throw new Error("Order requires an account; contact support.");
+  };
+  const outcome = outerSession ? await transact(outerSession) : await db.client.withSession(session => session.withTransaction(() => transact(session)));
+  const order = outcome?.order || null;
+  if (!outerSession && outcome?.newlyPaid && order && hasResendConfigured() && order.email) {
+    // Receipt delivery is best-effort and cannot affect the committed entitlement.
+    const once = await orders.findOneAndUpdate({ _id: orderId, emailSentAt: { $exists: false } }, { $set: { emailSentAt: new Date() } });
+    if (once) await sendOrderReceiptEmail({to:order.email,fullName:order.fullName,orderId,purchaseKind:order.purchaseKind || "custom_offers",planId:order.planId,amountUsd:order.amountUsd,creditedUsd:order.creditedUsd,clientId:order.clientId}).catch(()=>undefined);
   }
-
-  const created = await createAccessKeyRecord({
-    fullName: claimed.fullName || claimed.email || `Client ${orderId}`,
-    email: claimed.email,
-    label: claimed.fullName || claimed.email || `Order ${orderId}`,
-    allowedOffers: offersToGrant,
-    maxSessions,
-    creditsUsd: initialCredits,
-    planTier,
-    passType,
-    passExpiresAt,
-    passDailyLimit,
-    maxQueryLimit,
-    maxBatchSize,
-    freeApiKeySlots,
-    dailyFreeLimit,
-    source: "oxapay",
-    ...(claimed.referralCode ? { referralCode: claimed.referralCode } : {}),
-    buyerEmail: claimed.email,
-  });
-
-  const encryptedPasscode = encryptOrderPasscode(created.passcode);
-  const finalized = await orders.findOneAndUpdate(
-    { _id: orderId },
-    {
-      $set: {
-        keyId: created.key._id,
-        clientId: created.key.clientId,
-        encryptedPasscode,
-      },
-    },
-    { returnDocument: "after" }
-  );
-
-  if (hasResendConfigured() && claimed.email) {
-    const claimEmail = await orders.findOneAndUpdate(
-      { _id: orderId, emailSentAt: { $exists: false } },
-      { $set: { emailSentAt: new Date() } }
-    );
-    if (claimEmail) {
-      await sendOrderReceiptEmail({
-        to: claimed.email,
-        fullName: claimed.fullName,
-        orderId,
-        purchaseKind: kind,
-        planId: claimed.planId,
-        amountUsd: claimed.amountUsd,
-        creditedUsd: initialCredits,
-        clientId: created.key.clientId,
-        passcode: created.passcode,
-      }).catch(() => undefined);
-    }
-  }
-
-  return finalized || claimed;
+  return order;
 }

@@ -99,7 +99,7 @@ export async function GET(req: NextRequest) {
       })
       .sort({ createdAt: -1 })
       .limit(50)
-      .project({ claimTokenDigest: 0, encryptedPasscode: 0 })
+      .project({ claimTokenDigest: 0, encryptedPasscode: 0, encryptedApiSecret: 0 })
       .toArray(),
   ]);
 

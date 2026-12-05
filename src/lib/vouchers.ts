@@ -14,7 +14,6 @@ import {
   sanitizeOffers,
 } from "./offers.ts";
 import {
-  decryptOrderPasscode,
   fulfillPaidOrder,
   hashClaimToken,
   type OrderDoc,
@@ -229,6 +228,7 @@ export type RedeemVoucherOutcome =
       clientId?: string;
       passcode?: string;
       apiKeySecret?: string;
+      apiKeyReady?: boolean;
       benefitLabel: string;
     }
   | {
@@ -258,14 +258,17 @@ export async function redeemVoucherCode(params: {
   const vouchersCol = db.collection<VoucherDoc>("vouchers");
   const now = new Date();
 
+  if (!params.sessionKeyId) return {ok:false,status:401,error:"Sign in to your OXINT account before redeeming a voucher."};
+  try {
+  const result = await db.client.withSession(session => session.withTransaction(async (): Promise<RedeemVoucherOutcome> => {
   const claimed = await vouchersCol.findOneAndUpdate(
     { codeDigest, status: "active" },
     { $set: { status: "redeeming" } },
-    { returnDocument: "after" }
+    { returnDocument: "after", session }
   );
 
   if (!claimed) {
-    const existing = await vouchersCol.findOne({ codeDigest }, { projection: { status: 1 } });
+    const existing = await vouchersCol.findOne({ codeDigest }, { projection: { status: 1 }, session });
     if (existing?.status === "redeemed") {
       return { ok: false, status: 409, error: "This voucher code has already been redeemed." };
     }
@@ -279,11 +282,10 @@ export async function redeemVoucherCode(params: {
   }
 
   if (claimed.expiresAt && claimed.expiresAt.getTime() <= now.getTime()) {
-    await vouchersCol.updateOne({ _id: claimed._id }, { $set: { status: "expired" } });
+    await vouchersCol.updateOne({ _id: claimed._id }, { $set: { status: "expired" } }, { session });
     return { ok: false, status: 410, error: "This voucher code has expired." };
   }
 
-  try {
     const orderId = `OXV${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
     const isUpgrade = Boolean(params.sessionKeyId);
     const benefit = resolveVoucherBenefit({
@@ -314,12 +316,9 @@ export async function redeemVoucherCode(params: {
       createdAt: now,
     };
 
-    await db.collection<OrderDoc>("orders").insertOne(orderDoc);
-    const fulfilled = await fulfillPaidOrder(orderId, claimed.amountUsd);
-    if (!fulfilled || fulfilled.status !== "paid") {
-      await vouchersCol.updateOne({ _id: claimed._id }, { $set: { status: "active" } });
-      return { ok: false, status: 500, error: "Could not fulfill voucher benefit. Code restored." };
-    }
+    await db.collection<OrderDoc>("orders").insertOne(orderDoc, { session });
+    const fulfilled = await fulfillPaidOrder(orderId, claimed.amountUsd, session);
+    if (!fulfilled || fulfilled.status !== "paid") throw new Error("Could not fulfill voucher benefit.");
 
     await vouchersCol.updateOne(
       { _id: claimed._id },
@@ -331,13 +330,9 @@ export async function redeemVoucherCode(params: {
           redeemedByKeyId: fulfilled.keyId,
           redeemedByClientId: fulfilled.clientId,
         },
-      }
+      },
+      { session }
     );
-
-    const passcode = fulfilled.encryptedPasscode ? decryptOrderPasscode(fulfilled.encryptedPasscode) || undefined : undefined;
-    const apiKeySecret = fulfilled.encryptedApiSecret
-      ? decryptOrderPasscode(fulfilled.encryptedApiSecret) || undefined
-      : undefined;
 
     return {
       ok: true,
@@ -350,12 +345,12 @@ export async function redeemVoucherCode(params: {
       creditedUsd: claimed.creditedUsd,
       selectedOffers: claimed.selectedOffers,
       clientId: fulfilled.clientId,
-      passcode,
-      apiKeySecret,
+      apiKeyReady: Boolean(fulfilled.apiKeyReady),
       benefitLabel: claimed.benefitLabel,
     };
+  }));
+  return result ?? { ok:false, status:500, error:"Voucher fulfillment failed. Please retry." };
   } catch {
-    await vouchersCol.updateOne({ _id: claimed._id, status: "redeeming" }, { $set: { status: "active" } });
     return { ok: false, status: 500, error: "Voucher fulfillment failed. Please retry." };
   }
 }

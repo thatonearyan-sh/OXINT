@@ -485,9 +485,11 @@ export async function mintApiKey(input: {
   policy?: KeyPolicy;
   rules?: ComposableKeyRules;
   webhookUrl?: string | null;
+  tx?: { db: Db; session: ClientSession };
 }): Promise<{ apiKey: ApiKeyPublicInfo; secret: string; feePaidUsd: number; webhookSigningSecret?: string }> {
-  const db = await getMongoDb();
+  const db = input.tx?.db ?? await getMongoDb();
   if (!db) throw new Error("Database unavailable.");
+  if (input.tx && input.chargeAccountFee) throw new Error("Transactional key mint cannot charge a fee.");
 
   const offers = sanitizeOffers(input.allowedOffers);
   if (offers.length === 0) {
@@ -599,7 +601,7 @@ export async function mintApiKey(input: {
   };
 
   try {
-    await db.collection<ApiKeyDoc>("api_keys").insertOne(doc);
+    await db.collection<ApiKeyDoc>("api_keys").insertOne(doc, { session: input.tx?.session });
   } catch (err) {
     // Rollback slot/fee on unexpected insert error
     if (consumedFreeSlot) {

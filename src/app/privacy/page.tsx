@@ -23,7 +23,7 @@ export default async function PrivacyPage() {
         <article className="ivory-card" style={{ maxInlineSize: "840px", marginInline: "auto", padding: "1.75rem", display: "grid", gap: "1rem" }}>
           <h1 style={{ margin: 0, fontSize: "1.85rem", fontWeight: 500 }}>Privacy Notice</h1>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
-            When you register, we collect your name and email and create a Client ID. We store protected representations of passcodes and API keys; the original values are not stored in plain text after they are issued.
+            When you register, we collect your name and email and create a Client ID. We store one-way digests of account passcodes and API keys. Their original values are shown when issued and cannot be retrieved afterward.
           </p>
           <p style={{ margin: 0, color: "var(--slate-muted)", fontSize: "0.9rem", lineHeight: 1.65 }}>
             <strong>Account activity &amp; security:</strong> Your signed-in searches, tool lookups, saved records and account balances are available across your allowed devices. We also use protected network identifiers to limit excessive requests and free-account signups. Signup-limit records are retained for approximately 31 days.

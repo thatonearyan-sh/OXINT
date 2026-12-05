@@ -14,10 +14,11 @@ import {
   OFFER_CATALOG,
   type OfferId,
 } from "@/lib/offers";
-import { CloseIcon, CopyIcon, LayersIcon, SearchIcon } from "./Icons";
+import { LayersIcon, SearchIcon } from "./Icons";
 
 import { ApiKeyControls } from "./ApiKeyControls";
 import "./developer-api.css";
+import { OneTimeSecretsDialog } from "./OneTimeSecretsDialog";
 
 interface ApiKeyItem {
   allowedIps?: string[];
@@ -76,7 +77,7 @@ export function ApiPortalView({
       : ["email", "phone", "identity"]
   );
   const [revealedSecret, setRevealedSecret] = useState<{ name: string; secret: string } | null>(null);
-  const [copiedSecret, setCopiedSecret] = useState(false);
+  const [readyOrders, setReadyOrders] = useState<{orderId:string;name:string;expiresAt:string|null}[]>([]);
 
   const [unlimitedPlanId, setUnlimitedPlanId] = useState<ApiUnlimitedPlanId>("api_3m");
   const [unlimitedScopes, setUnlimitedScopes] = useState<OfferId[]>([...ALL_OFFER_IDS]);
@@ -99,12 +100,17 @@ export function ApiPortalView({
       }
       setKeys(data.keys || []);
       if (typeof data.freeApiKeySlots === "number") setSlotsLeft(data.freeApiKeySlots);
+      if (role === "key") {
+        const pending = await fetch("/api/keys/claim", { cache: "no-store" });
+        const value = await pending.json() as {ok?:boolean;orders?:{orderId:string;name:string;expiresAt:string|null}[]};
+        if (pending.ok && value.ok) setReadyOrders(value.orders || []);
+      }
     } catch {
       setErrorMsg("Network error loading API keys.");
     } finally {
       setLoading(false);
     }
-  }, [authenticated]);
+  }, [authenticated, role]);
 
   useEffect(() => {
     void loadKeys();
@@ -273,34 +279,8 @@ export function ApiPortalView({
               </div>
             )}
 
-            {revealedSecret && (
-              <div className="slate-scope" style={{ backgroundColor: "var(--slate)", color: "var(--ivory)", padding: "1.2rem 1.35rem", borderRadius: "0.85rem", border: "1px solid var(--mist)", display: "grid", gap: "0.55rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.6rem" }}>
-                  <span className="font-mono" style={{ fontSize: "0.72rem", color: "var(--mist)", textTransform: "uppercase" }}>
-                    SAVE YOUR SECRET ({revealedSecret.name}) — SHOWN ONCE
-                  </span>
-                  <button type="button" aria-label="Hide secret" className="slate-btn" style={{ padding: "0.2rem 0.45rem" }} onClick={() => setRevealedSecret(null)}>
-                    <CloseIcon width={13} height={13} />
-                  </button>
-                </div>
-                <code className="font-mono" style={{ fontSize: "1rem", wordBreak: "break-all", color: "var(--ivory)" }}>
-                  {revealedSecret.secret}
-                </code>
-                <button
-                  type="button"
-                  className="slate-btn"
-                  style={{ justifySelf: "start" }}
-                  onClick={async () => {
-                    try { await navigator.clipboard.writeText(revealedSecret.secret); } catch { setErrorMsg("Select the secret to copy it."); return; }
-                    setCopiedSecret(true);
-                    setTimeout(() => setCopiedSecret(false), 1400);
-                  }}
-                >
-                  <CopyIcon width={14} height={14} />
-                  <span>{copiedSecret ? "Copied ✓" : "Copy secret"}</span>
-                </button>
-              </div>
-            )}
+            {revealedSecret && <OneTimeSecretsDialog data={{title: `Save your API key`, entries:[{label:revealedSecret.name,value:revealedSecret.secret}]}} onClose={()=>setRevealedSecret(null)} />}
+            {readyOrders.length > 0 && <div className="ivory-card" style={{padding:"1.2rem",display:"grid",gap:".8rem"}}><h2 style={{margin:0}}>Your purchased API keys</h2><p style={{margin:0}}>Claim each key while signed in. Its term begins on payment. Copy it when shown; it cannot be revealed again. If you lose it, rotate it in API Studio.</p>{readyOrders.map(order=><div key={order.orderId} style={{display:"flex",gap:"1rem",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap"}}><span>{order.name} · {order.orderId}{order.expiresAt ? ` · expires ${new Date(order.expiresAt).toISOString().replace("T", " ").slice(0, 16)} UTC` : ""}</span><button type="button" className="paper-btn" disabled={busy} onClick={()=>void mutate(async()=>{const res=await fetch('/api/keys/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderId:order.orderId})});const data=await res.json();if(!res.ok||!data.ok||!data.secret){setErrorMsg(userFacingError(data.error,'Could not claim your API key.',res.status));return;}setRevealedSecret({name:data.apiKey?.name||order.name,secret:data.secret});await loadKeys();})}>Claim API key</button></div>)}</div>}
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: "1.25rem", alignItems: "start" }}>
               {/* Card 1: Metered Key ($1 / Free Slot) */}

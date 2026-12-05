@@ -159,8 +159,6 @@ export async function sendOrderReceiptEmail(params: {
   amountUsd: number;
   creditedUsd?: number;
   clientId?: string;
-  passcode?: string | null;
-  apiKeySecret?: string | null;
 }) {
   const siteUrl = getSiteUrl();
   const safeOrder = escapeHtml(params.orderId);
@@ -171,12 +169,6 @@ export async function sendOrderReceiptEmail(params: {
   if (params.clientId) {
     credBlocks.push(`<div><strong>Client ID:</strong> ${escapeHtml(params.clientId)}</div>`);
   }
-  if (params.passcode) {
-    credBlocks.push(`<div style="margin-top:6px;"><strong>Passcode:</strong> ${escapeHtml(params.passcode)}</div>`);
-  }
-  if (params.apiKeySecret) {
-    credBlocks.push(`<div style="margin-top:6px;word-break:break-all;"><strong>API Key:</strong> ${escapeHtml(params.apiKeySecret)}</div>`);
-  }
 
   const html = renderEmailShell({
     eyebrow: "OXAPAY PAYMENT SETTLED",
@@ -185,6 +177,7 @@ export async function sendOrderReceiptEmail(params: {
     ctaHref: siteUrl,
     bodyHtml: `
       <p style="margin:0 0 14px;">Hi ${safeName}, your crypto payment of <strong>$${params.amountUsd.toFixed(2)} USD</strong> (${planTitle}) has been verified and provisioned on your account.</p>
+      ${params.purchaseKind === "api_unlimited" ? `<p>Sign in to API Studio to claim your API key. Copy it when shown; the key is not sent by email.</p>` : ""}
       <div style="background:#F5F1E8;border:1px solid #DFD9CC;border-radius:10px;padding:14px 16px;font-family:monospace;font-size:13px;">
         <div><strong>Order ID:</strong> ${safeOrder}</div>
         <div style="margin-top:4px;"><strong>Amount Paid:</strong> $${params.amountUsd.toFixed(2)} USD</div>
@@ -201,8 +194,7 @@ export async function sendOrderReceiptEmail(params: {
     `Paid: $${params.amountUsd.toFixed(2)} USD`,
     params.creditedUsd ? `Wallet Credited: $${params.creditedUsd.toFixed(2)} USD` : "",
     params.clientId ? `Client ID: ${params.clientId}` : "",
-    params.passcode ? `Passcode: ${params.passcode}` : "",
-    params.apiKeySecret ? `API Key: ${params.apiKeySecret}` : "",
+    params.purchaseKind === "api_unlimited" ? "Sign in to API Studio to claim your API key. It is shown once and not emailed." : "",
     `Open Workspace: ${siteUrl}`,
     `Support: ${CONTACT.support} | ${CONTACT.telegramLabel}`,
   ]
@@ -211,7 +203,7 @@ export async function sendOrderReceiptEmail(params: {
 
   return sendResendEmail({
     to: params.to,
-    subject: `OXINT Receipt & Credentials — Order ${params.orderId}`,
+    subject: `OXINT Receipt — Order ${params.orderId}`,
     html,
     text,
   });

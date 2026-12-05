@@ -58,8 +58,6 @@ interface ActiveOrderState {
   selectedOffers: OfferId[];
   clientId?: string | null;
   payLink?: string | null;
-  passcode?: string;
-  apiKeySecret?: string;
 }
 
 const PENDING_ORDER_KEY = "oxint_pending_order_v1";
@@ -141,8 +139,6 @@ export function CheckoutPageView({
         creditedUsd?: number;
         selectedOffers?: OfferId[];
         payLink?: string | null;
-        passcode?: string;
-        apiKeySecret?: string;
       } = {};
       try {
         data = JSON.parse(raw);
@@ -163,8 +159,6 @@ export function CheckoutPageView({
           selectedOffers: data.selectedOffers || [],
           clientId: data.clientId,
           payLink: data.payLink,
-          passcode: data.passcode,
-          apiKeySecret: data.apiKeySecret,
         };
         setOrder(next);
         if (next.status === "paid") {
@@ -307,6 +301,8 @@ export function CheckoutPageView({
     ownedSet,
   ]);
 
+  if (!authenticated || role !== "key") return <section className="paper-scope" style={{padding:"3rem max(1rem,3%)"}}><div className="ivory-card" style={{maxWidth:600,margin:"auto",padding:"2rem",display:"grid",gap:"1rem"}}><p className="field-eyebrow">OXINT / CHECKOUT</p><h1>Sign in to continue.</h1><p>Purchases and API keys belong to your OXINT account. Create an account or sign in before checkout.</p><Link className="paper-btn" href="/?next=/checkout">Sign in or create an account →</Link><Link href="/pricing">View plans</Link></div></section>;
+
   async function handleCreateInvoice(e: React.FormEvent) {
     e.preventDefault();
     if (!authenticated) {
@@ -357,8 +353,6 @@ export function CheckoutPageView({
           creditedUsd?: number;
           selectedOffers?: OfferId[];
           clientId?: string;
-          passcode?: string;
-          apiKeySecret?: string;
           benefitLabel?: string;
         };
         if (!res.ok || !data.ok || !data.orderId) {
@@ -378,8 +372,6 @@ export function CheckoutPageView({
           creditedUsd: data.creditedUsd ?? data.amountUsd ?? 0,
           selectedOffers: data.selectedOffers || [],
           clientId: data.clientId,
-          passcode: data.passcode,
-          apiKeySecret: data.apiKeySecret,
         });
         setVoucherCode("");
         setTimeout(() => {
@@ -485,15 +477,6 @@ export function CheckoutPageView({
     }
   }
 
-  async function autoSignInWithPasscode(code: string) {
-    await fetch("/api/auth", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ passcode: code }),
-    });
-    window.location.replace("/");
-  }
-
   function copyValue(key: string, text: string) {
     navigator.clipboard?.writeText(text);
     setCopiedId(key);
@@ -583,8 +566,6 @@ export function CheckoutPageView({
                         selectedOffers: d.selectedOffers || [],
                         clientId: d.clientId,
                         payLink: d.payLink,
-                        passcode: d.passcode,
-                        apiKeySecret: d.apiKeySecret,
                       });
                       setLookupOpen(false);
                       setTimeout(() => {
@@ -644,7 +625,7 @@ export function CheckoutPageView({
                 style={{ fontSize: "0.76rem" }}
                 onClick={() => invoiceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
               >
-                {order.status === "paid" ? "View Credentials ↓" : "View Invoice ↓"}
+                {order.status === "paid" ? "View Order ↓" : "View Invoice ↓"}
               </button>
             </div>
           </div>
@@ -1098,7 +1079,7 @@ export function CheckoutPageView({
                       )}
                       <div>• Crypto Gateway: <strong style={{ color: "var(--ivory)" }}>OxaPay (USDT, BTC, LTC, SOL, TON, TRX)</strong></div>
                       <div>• Underpayment Buffer: <strong style={{ color: "var(--mist)" }}>5% auto-accepted</strong></div>
-                      <div>• Backup Delivery: <strong style={{ color: "var(--ivory)" }}>Screen reveal + receipt email</strong></div>
+                      {purchaseKind === "api_unlimited" && <div>• API key: <strong style={{ color: "var(--ivory)" }}>Claim once in API Studio after payment</strong></div>}
                     </>
                   )}
                 </div>
@@ -1128,43 +1109,11 @@ export function CheckoutPageView({
                   </div>
                 )}
 
-                {order.passcode && (
-                  <div style={{ padding: "0.7rem 0.85rem", borderRadius: "0.6rem", backgroundColor: "rgba(255,252,245,0.06)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                    <div>
-                      <div className="font-mono" style={{ fontSize: "0.68rem", color: "var(--mist)" }}>PASSCODE</div>
-                      <strong className="font-mono" style={{ fontSize: "1.1rem" }}>{order.passcode}</strong>
-                    </div>
-                    <button type="button" className="slate-btn" style={{ padding: "0.25rem 0.55rem" }} onClick={() => copyValue("pass", order.passcode!)}>
-                      <CopyIcon width={13} height={13} />
-                      <span>{copiedId === "pass" ? "Copied" : "Copy"}</span>
-                    </button>
-                  </div>
-                )}
-
-                {order.apiKeySecret && (
-                  <div style={{ padding: "0.7rem 0.85rem", borderRadius: "0.6rem", backgroundColor: "rgba(255,252,245,0.06)", display: "grid", gap: "0.45rem" }}>
-                    <div className="font-mono" style={{ fontSize: "0.68rem", color: "var(--mist)" }}>UNLIMITED API KEY</div>
-                    <code className="font-mono" style={{ fontSize: "0.82rem", wordBreak: "break-all" }}>{order.apiKeySecret}</code>
-                    <button type="button" className="slate-btn" style={{ justifySelf: "start", padding: "0.25rem 0.55rem" }} onClick={() => copyValue("api", order.apiKeySecret!)}>
-                      <CopyIcon width={13} height={13} />
-                      <span>{copiedId === "api" ? "Copied ✓" : "Copy API Key"}</span>
-                    </button>
-                  </div>
-                )}
-
                 <div style={{ display: "flex", gap: "0.55rem", flexWrap: "wrap" }}>
-                  {order.passcode ? (
-                    <button type="button" className="pine-submit-btn" onClick={() => void autoSignInWithPasscode(order.passcode!)}>
-                      Sign In &amp; Open Console →
-                    </button>
-                  ) : (
-                    <Link href="/" prefetch={false} className="pine-submit-btn" style={{ textDecoration: "none" }}>
-                      Return to Workspace →
-                    </Link>
-                  )}
-                  {order.apiKeySecret && (
+                  <Link href="/" prefetch={false} className="pine-submit-btn" style={{ textDecoration: "none" }}>Return to Workspace →</Link>
+                  {order.purchaseKind === "api_unlimited" && (
                     <Link href="/api-access" className="slate-btn" style={{ textDecoration: "none" }}>
-                      Manage in API Studio
+                      Claim in API Studio
                     </Link>
                   )}
                 </div>

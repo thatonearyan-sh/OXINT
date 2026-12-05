@@ -37,18 +37,33 @@ export async function GET(req: NextRequest) {
   }
 
   const [keys, upstreamHealth] = await Promise.all([listAccessKeysWithSessions(), getUpstreamHealthSnapshot()]);
+  let freeUsage: { since: string; signups24h: number; freeUnitsToday: number; loggedUpstreamUsd: number; alertUsd: number | null; alert: boolean } | null = null;
   let orders: Record<string, unknown>[] = [];
   let referrals: { code: string; signups: number; paidOrders: number; revenueUsd: number }[] = [];
   if (hasMongoDb()) {
     const db = await getMongoDb();
     if (db) {
+      const now = new Date();
+      const utcStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+      const configuredAlert = Number(process.env.FREE_USAGE_ALERT_USD);
+      const alertUsd = Number.isFinite(configuredAlert) && configuredAlert > 0 ? configuredAlert : null;
+      const [signups24h, usage] = await Promise.all([
+        db.collection("access_keys").countDocuments({ source: "free", createdAt: { $gte: new Date(now.getTime() - 86_400_000) } }),
+        db.collection("user_history").aggregate<{ _id: null; units: number; cost: number }>([
+          { $match: { createdAt: { $gte: utcStart }, usedFreeQuota: { $gt: 0 } } },
+          { $group: { _id: null, units: { $sum: "$usedFreeQuota" }, cost: { $sum: "$upstreamCostUsd" } } },
+        ]).toArray(),
+      ]);
+      const loggedUpstreamUsd = Math.round((usage[0]?.cost || 0) * 1_000_000) / 1_000_000;
+      freeUsage = { since: utcStart.toISOString(), signups24h, freeUnitsToday: usage[0]?.units || 0,
+        loggedUpstreamUsd, alertUsd, alert: alertUsd !== null && loggedUpstreamUsd >= alertUsd };
       const [recentOrders, refKeys, refOrders] = await Promise.all([
         db
           .collection("orders")
           .find({})
           .sort({ createdAt: -1 })
           .limit(30)
-          .project({ claimTokenDigest: 0, encryptedPasscode: 0 })
+          .project({ claimTokenDigest: 0, encryptedPasscode: 0, encryptedApiSecret: 0 })
           .toArray(),
         db
           .collection("access_keys")
@@ -85,6 +100,7 @@ export async function GET(req: NextRequest) {
       ok: true,
       mongoReady: hasMongoDb(),
       globalFreeDailyLimit: getGlobalFreeDailyLimit(),
+      freeUsage,
       keys,
       orders,
       referrals,

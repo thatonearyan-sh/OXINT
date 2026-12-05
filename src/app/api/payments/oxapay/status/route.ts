@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getMongoDb } from "@/lib/mongo";
 import {
-  decryptOrderPasscode,
   fulfillPaidOrder,
   hashClaimToken,
   inquireOxaPayPayment,
@@ -43,20 +42,12 @@ export async function GET(req: NextRequest) {
     ) {
       order = (await fulfillPaidOrder(orderId, remote?.amount)) || order;
     } else if (st === "expired" || st === "failed") {
-      await db.collection<OrderDoc>("orders").updateOne({ _id: orderId }, { $set: { status: "expired" } });
-      order = { ...order, status: "expired" };
+      const expired = await db.collection<OrderDoc>("orders").findOneAndUpdate(
+        { _id: orderId, status: "pending" }, { $set: { status: "expired" } }, { returnDocument: "after" }
+      );
+      order = expired || (await db.collection<OrderDoc>("orders").findOne({ _id: orderId })) || order;
     }
   }
-
-  const passcode =
-    order.status === "paid" && order.encryptedPasscode
-      ? decryptOrderPasscode(order.encryptedPasscode)
-      : null;
-
-  const apiKeySecret =
-    order.status === "paid" && order.encryptedApiSecret
-      ? decryptOrderPasscode(order.encryptedApiSecret)
-      : null;
 
   return NextResponse.json(
     {
@@ -72,8 +63,7 @@ export async function GET(req: NextRequest) {
       creditedUsd: order.creditedUsd ?? order.amountUsd,
       selectedOffers: order.selectedOffers,
       payLink: order.oxapayPayUrl || null,
-      ...(passcode ? { passcode } : {}),
-      ...(apiKeySecret ? { apiKeySecret } : {}),
+      apiKeyReady: Boolean(order.apiKeyReady),
     },
     { headers: { "Cache-Control": "no-store" } }
   );

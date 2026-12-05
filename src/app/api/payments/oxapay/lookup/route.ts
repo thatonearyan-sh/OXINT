@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isValidEmail, normalizeEmail } from "@/lib/access-control";
+import { isValidEmail, normalizeEmail, resolveSessionFromRequest } from "@/lib/access-control";
 import { checkRateLimit } from "@/lib/auth";
 import { getMongoDb, hasMongoDb } from "@/lib/mongo";
 import {
-  decryptOrderPasscode,
   fulfillPaidOrder,
   inquireOxaPayPayment,
   verifyOxaPayPaidAmount,
@@ -20,6 +19,11 @@ export async function POST(req: NextRequest) {
       { ok: false, error: `Too many lookups. Retry in ${rl.retryAfterSec}s.` },
       { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } }
     );
+  }
+
+  const ctx = await resolveSessionFromRequest(req);
+  if (!ctx.authenticated || ctx.role !== "key" || !ctx.keyId) {
+    return NextResponse.json({ ok: false, error: "Sign in to view your order." }, { status: 401, headers: { "Cache-Control": "no-store" } });
   }
 
   let body: { orderId?: string; email?: string };
@@ -46,7 +50,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Database connection failed." }, { status: 503 });
   }
 
-  let order = await db.collection<OrderDoc>("orders").findOne({ _id: orderId, email });
+  let order = await db.collection<OrderDoc>("orders").findOne({ _id: orderId, email, targetKeyId: ctx.keyId });
   if (!order) {
     return NextResponse.json(
       { ok: false, error: "No matching order found for that Order ID and email." },
@@ -64,19 +68,12 @@ export async function POST(req: NextRequest) {
     ) {
       order = (await fulfillPaidOrder(orderId, remote?.amount)) || order;
     } else if (st === "expired" || st === "failed") {
-      await db.collection<OrderDoc>("orders").updateOne({ _id: orderId }, { $set: { status: "expired" } });
-      order = { ...order, status: "expired" };
+      const expired = await db.collection<OrderDoc>("orders").findOneAndUpdate(
+        { _id: orderId, status: "pending" }, { $set: { status: "expired" } }, { returnDocument: "after" }
+      );
+      order = expired || (await db.collection<OrderDoc>("orders").findOne({ _id: orderId })) || order;
     }
   }
-
-  const passcode =
-    order.status === "paid" && order.encryptedPasscode
-      ? decryptOrderPasscode(order.encryptedPasscode)
-      : null;
-  const apiKeySecret =
-    order.status === "paid" && order.encryptedApiSecret
-      ? decryptOrderPasscode(order.encryptedApiSecret)
-      : null;
 
   return NextResponse.json(
     {
@@ -92,8 +89,7 @@ export async function POST(req: NextRequest) {
       creditedUsd: order.creditedUsd ?? order.amountUsd,
       selectedOffers: order.selectedOffers,
       payLink: order.oxapayPayUrl || null,
-      ...(passcode ? { passcode } : {}),
-      ...(apiKeySecret ? { apiKeySecret } : {}),
+      apiKeyReady: Boolean(order.apiKeyReady),
     },
     { headers: { "Cache-Control": "no-store" } }
   );

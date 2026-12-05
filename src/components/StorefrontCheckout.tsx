@@ -5,7 +5,7 @@ import { userFacingError } from "@/lib/user-facing-error";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ALL_OFFER_IDS, computeOffersTotalUsd, OFFER_CATALOG, type OfferId } from "@/lib/offers";
 import { HumanCheck, type HumanProof } from "./HumanCheck";
-import { CloseIcon, CopyIcon, SearchIcon } from "./Icons";
+import { CloseIcon, SearchIcon } from "./Icons";
 
 interface StorefrontCheckoutProps {
   mode?: "new" | "upgrade";
@@ -18,7 +18,6 @@ interface StorefrontCheckoutProps {
   dailyFreeLimit?: number | null;
   creditsUsd?: number | null;
   turnstileSiteKey?: string;
-  onUnlockWithPasscode?: (passcode: string) => void;
   onUpgradeConfirmed?: () => void;
   onClose?: () => void;
 }
@@ -32,7 +31,6 @@ interface ActiveOrderState {
   selectedOffers: OfferId[];
   clientId?: string | null;
   payLink?: string | null;
-  passcode?: string;
 }
 
 const PENDING_ORDER_KEY = "oxint_pending_order_v1";
@@ -48,7 +46,6 @@ export function StorefrontCheckout({
   dailyFreeLimit = null,
   creditsUsd = null,
   turnstileSiteKey = "",
-  onUnlockWithPasscode,
   onUpgradeConfirmed,
   onClose,
 }: StorefrontCheckoutProps) {
@@ -66,7 +63,6 @@ export function StorefrontCheckout({
   const [creating, setCreating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [order, setOrder] = useState<ActiveOrderState | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
   const confirmedOrderRef = useRef<string | null>(null);
 
   const extraNum = useMemo(() => {
@@ -104,7 +100,6 @@ export function StorefrontCheckout({
           amountUsd?: number;
           selectedOffers?: OfferId[];
           payLink?: string | null;
-          passcode?: string;
         } = {};
         try {
           data = JSON.parse(raw);
@@ -121,7 +116,6 @@ export function StorefrontCheckout({
             selectedOffers: data.selectedOffers || [],
             clientId: data.clientId,
             payLink: data.payLink,
-            passcode: data.passcode,
           };
           setOrder(nextState);
           if (
@@ -170,6 +164,8 @@ export function StorefrontCheckout({
       // Ignore
     }
   }, [pollOrderStatus]);
+
+  if (!isUpgrade) return <div className="ivory-card" style={{padding:"1.25rem"}}><p>Sign in to your OXINT account before checkout.</p><a className="paper-btn" href="/">Sign in or create an account →</a></div>;
 
   function toggleOffer(id: OfferId) {
     if (isUpgrade && existingSet.has(id)) return;
@@ -358,47 +354,6 @@ export function StorefrontCheckout({
           {order.status === "paid" && order.orderType === "upgrade" ? (
             <div style={{ fontSize: "0.86rem", color: "var(--mist)", fontWeight: 600 }}>
               Payment confirmed. Your account ({order.clientId || clientId}) access and balance have been updated.
-            </div>
-          ) : order.status === "paid" && order.passcode ? (
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem" }}>
-              <div>
-                <div style={{ fontSize: "0.74rem", color: "var(--mist)" }}>
-                  Payment Confirmed {order.clientId ? `· Client ID: ${order.clientId}` : ""}
-                </div>
-                <div className="font-mono" style={{ fontSize: "1.2rem", fontWeight: 700, letterSpacing: "0.06em" }}>
-                  {order.passcode}
-                </div>
-              </div>
-              <div style={{ display: "flex", gap: "0.45rem" }}>
-                <button
-                  type="button"
-                  className="slate-btn"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(order.passcode!);
-                    setCopiedCode(true);
-                    setTimeout(() => setCopiedCode(false), 1200);
-                  }}
-                >
-                  <CopyIcon width={13} height={13} />
-                  <span>{copiedCode ? "Copied ✓" : "Copy"}</span>
-                </button>
-                {onUnlockWithPasscode && (
-                  <button
-                    type="button"
-                    className="pine-submit-btn"
-                    onClick={() => {
-                      try {
-                        sessionStorage.removeItem(PENDING_ORDER_KEY);
-                      } catch {
-                        // Ignore
-                      }
-                      onUnlockWithPasscode(order.passcode!);
-                    }}
-                  >
-                    Unlock Now
-                  </button>
-                )}
-              </div>
             </div>
           ) : order.payLink ? (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.6rem", flexWrap: "wrap" }}>

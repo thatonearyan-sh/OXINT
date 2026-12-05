@@ -1,8 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { isValidEmail, normalizeEmail, normalizeReferralCode, resolveSessionFromRequest, type AccessKeyDoc } from "@/lib/access-control";
-import { checkRateLimit, getClientIp } from "@/lib/auth";
-import { verifyHumanSubmission } from "@/lib/captcha";
+import { normalizeReferralCode, resolveSessionFromRequest, type AccessKeyDoc } from "@/lib/access-control";
+import { checkRateLimit } from "@/lib/auth";
 import { getMongoDb, hasMongoDb } from "@/lib/mongo";
 import {
   ALL_OFFER_IDS,
@@ -70,52 +69,15 @@ export async function POST(req: NextRequest) {
 
   const ctx = await resolveSessionFromRequest(req);
   const purchaseKind: PurchaseKind = body.purchaseKind || "custom_offers";
-  const wantsUpgrade = (ctx.authenticated && ctx.role === "key" && ctx.keyId && body.orderType !== "new") || body.orderType === "upgrade";
-
-  let targetKeyDoc: AccessKeyDoc | null = null;
-  if (wantsUpgrade) {
-    if (!ctx.authenticated || !ctx.keyId || (ctx.role !== "key" && purchaseKind !== "api_unlimited")) {
-      return NextResponse.json(
-        { ok: false, error: "Sign in with a client account to apply upgrades to an existing account." },
-        { status: 401 }
-      );
-    }
-    if (ctx.role === "key" && ctx.keyId) {
-      targetKeyDoc = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: ctx.keyId });
-      if (!targetKeyDoc || !targetKeyDoc.active) {
-        return NextResponse.json({ ok: false, error: "Account not found or inactive." }, { status: 403 });
-      }
-    }
+  if (!ctx.authenticated || ctx.role !== "key" || !ctx.keyId) {
+    return NextResponse.json({ok:false,error:"Sign in to your OXINT account before checkout."},{status:401,headers:{"Cache-Control":"no-store"}});
   }
-
-  // Require Full Name + Email + Turnstile for unauthenticated checkouts
-  let fullName = targetKeyDoc?.fullName || targetKeyDoc?.label || ctx.label || "";
-  let email = targetKeyDoc?.email || targetKeyDoc?.buyerEmail || ctx.email || "";
-
-  if (!ctx.authenticated) {
-    const human = await verifyHumanSubmission({
-      turnstileToken: body.turnstileToken,
-      expectedAction: "checkout",
-      challengeToken: body.challengeToken,
-      challengeAnswer: body.challengeAnswer,
-      remoteIp: getClientIp(req),
-    });
-    if (!human.ok) {
-      return NextResponse.json(
-        { ok: false, code: "CAPTCHA_FAILED", error: human.error || "Complete human verification." },
-        { status: 400 }
-      );
-    }
-
-    fullName = typeof body.fullName === "string" ? body.fullName.trim().slice(0, 80) : "";
-    email = normalizeEmail(typeof body.email === "string" ? body.email : "");
-    if (fullName.length < 2) {
-      return NextResponse.json({ ok: false, error: "Full Name is required." }, { status: 400 });
-    }
-    if (!isValidEmail(email)) {
-      return NextResponse.json({ ok: false, error: "Valid Email is required." }, { status: 400 });
-    }
+  const targetKeyDoc = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: ctx.keyId });
+  if (!targetKeyDoc || !targetKeyDoc.active) {
+    return NextResponse.json({ ok: false, error: "Account not found or inactive." }, { status: 403 });
   }
+  const fullName = targetKeyDoc.fullName || targetKeyDoc.label || ctx.label || "";
+  const email = targetKeyDoc.email || targetKeyDoc.buyerEmail || ctx.email || "";
 
   // Strictly compute pricing server-side from verified plan/package catalog (zero client price trust)
   let amountUsd = 0;

@@ -6,10 +6,10 @@ This toolkit talks to the real OXINT API v1. **Search, tools and enrichment can 
 
 ## Node.js SDK and CLI
 
-Requires Node 18+. The Node package includes the SDK and account CLI. Until registry publication, install from `node/` locally. `oxint login` opens the website; paste your account passcode to sign in. Use `oxint status`, `oxint search "your query"`, `oxint get-key`, `oxint logout` and `oxint --help`. An available secure OS credential store is required. Search uses the shared free account allowance and never falls back silently to paid credits. Account CLI commands require the upgraded OXINT server.
+Requires Node 18+. Install with `npm install @thatonearyan/oxint`, or use `npm install -g @thatonearyan/oxint` for the CLI. You can also install from `node/` locally. `oxint login` opens the website; paste your account passcode to sign in. Use `oxint status`, `oxint search "your query"`, `oxint get-key`, `oxint logout` and `oxint --help`. An available secure OS credential store is required. Search uses the shared free account allowance and never falls back silently to paid credits. Account CLI commands require the upgraded OXINT server.
 
 ```js
-import { Oxint } from './index.js';
+import { Oxint } from '@thatonearyan/oxint';
 const client = new Oxint({ apiKey: process.env.OXINT_API_KEY });
 console.log(await client.account());
 console.log(await client.enrich({ type: 'ssl', value: 'example.org' }));
@@ -17,7 +17,7 @@ console.log(await client.enrich({ type: 'ssl', value: 'example.org' }));
 
 ## Python SDK
 
-Requires Python 3.9+. Install with `python -m pip install oxint`, or install bundled source with `python -m pip install ./python`. Version 1.1 adds the account CLI described above.
+Requires Python 3.9+. Install the current PyPI SDK with `python -m pip install oxint`. The bundled 1.1 source adds the account CLI described above and can be installed with `python -m pip install ./python`.
 
 ```python
 import os

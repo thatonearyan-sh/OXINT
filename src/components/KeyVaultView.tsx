@@ -111,6 +111,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
   const [orders, setOrders] = useState<VaultOrderEntry[]>([]);
   const [referrals, setReferrals] = useState<VaultReferralEntry[]>([]);
   const [globalFreeLimit, setGlobalFreeLimit] = useState(5);
+  const [freeUsage, setFreeUsage] = useState<{signups24h:number;freeUnitsToday:number;loggedUpstreamUsd:number;alertUsd:number|null;alert:boolean}|null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
@@ -157,6 +158,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
         ok?: boolean;
         error?: string;
         globalFreeDailyLimit?: number;
+        freeUsage?: {signups24h:number;freeUnitsToday:number;loggedUpstreamUsd:number;alertUsd:number|null;alert:boolean}|null;
         keys?: VaultKeyEntry[];
         orders?: VaultOrderEntry[];
         referrals?: VaultReferralEntry[];
@@ -169,6 +171,7 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
       if (typeof data.globalFreeDailyLimit === "number") {
         setGlobalFreeLimit(data.globalFreeDailyLimit);
       }
+      setFreeUsage(data.freeUsage || null);
       setKeys(data.keys || []);
       setOrders(data.orders || []);
       setReferrals(data.referrals || []);
@@ -499,6 +502,12 @@ export function KeyVaultView({ onNotify }: { onNotify?: (msg: string) => void })
           <button type="button" className="paper-btn" onClick={() => setErrorMsg(null)}>Dismiss</button>
         </div>
       )}
+
+      {freeUsage && <div className="ivory-card" role={freeUsage.alert ? "alert" : undefined} style={{padding:"1rem 1.2rem",display:"grid",gap:".35rem",borderColor:freeUsage.alert ? "var(--clay)" : undefined}}>
+        <strong>Free account monitoring {freeUsage.alert ? "· cost alert" : ""}</strong>
+        <span>{freeUsage.signups24h} free signups in the last 24 hours · {freeUsage.freeUnitsToday} logged free units today (UTC) · ${freeUsage.loggedUpstreamUsd.toFixed(4)} logged upstream cost for requests using free units{freeUsage.alertUsd !== null ? ` · alert threshold $${freeUsage.alertUsd.toFixed(2)}` : " · no alert threshold configured"}.</span>
+        <small>Best-effort activity logs, not a billing statement or spending cap. Costs may include paid portions of mixed requests or omit unlogged work. Set FREE_USAGE_ALERT_USD to show an alert here.</small>
+      </div>}
 
       {oneTimeSecrets && <OneTimeSecretsDialog data={oneTimeSecrets} onClose={() => setOneTimeSecrets(null)} />}
 

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { randomBytes, createHash, createCipheriv } from "node:crypto";
 import { ipAllowed, parsePolicy, parseRateLimits, parseRootKeyRules, originAllowed, normalizedOrigin, publicAddress } from "./api-policy.ts";
 import { apiResponse, preflight, publicFailure, requestId, rateHeaders } from "./api-http.ts";
 import { effectiveRateWindows, getCurrentRateRemaining, enforceApiKeyRateLimits, resolveKeyRuntimeState, sanitizeApiKeyDoc, sanitizeBuyerApiKey, type ApiKeyDoc } from "./api-keys.ts";
@@ -8,8 +7,6 @@ import { operationIdentity, claimState, type Operation, withinCap, withinLifetim
 import { searchInput, quoteSearch, toolInput, toolScopes, runTool, enrichInput, runEnrich } from "./api-input.ts";
 import { signWebhook, verifyWebhook, webhookTarget, deliveryAccepted, retryDelivery } from "./api-webhooks.ts";
 import { openSecret, sealSecret } from "./sealed-secret.ts";
-import { decryptOrderPasscode } from "./oxapay.ts";
-import { getSigningSecret } from "./auth.ts";
 import { usageParams } from "./api-usage.ts";
 import { apiServers, deploymentApi, dedicatedApi } from "./api-locations.ts";
 import { endpoints } from "./api-catalog.ts";
@@ -143,16 +140,12 @@ test("webhook verifies exact bytes and timestamp, redirects fail and delivery re
   assert.ok(deliveryAccepted(204)); assert.equal(+retryDelivery(1,0)!,30000); assert.equal(retryDelivery(10,0),null);
 });
 
-test("secret encryption authenticates context, rejects tampering and decrypts legacy order format", () => {
+test("secret encryption authenticates context and rejects tampering", () => {
   const sealed = sealSecret("only-once","webhook:one");
   assert.equal(openSecret(sealed,"webhook:one"),"only-once");
   assert.equal(openSecret(sealed,"webhook:other"),null);
   const parts = sealed.split("."); parts[1] = Buffer.alloc(16).toString("base64url");
   assert.equal(openSecret(parts.join("."),"webhook:one"),null);
-  const iv = randomBytes(12), key = createHash("sha256").update("oxint-order-aes:" + getSigningSecret()).digest();
-  const cipher = createCipheriv("aes-256-gcm",key,iv);
-  const bytes = Buffer.concat([cipher.update("legacy"),cipher.final()]);
-  assert.equal(decryptOrderPasscode([iv,cipher.getAuthTag(),bytes].map(v=>v.toString("base64url")).join(".")), "legacy");
   const safe = sanitizeApiKeyDoc({ createdAt:new Date(), allowedOffers:[], webhookSecret:"private", keyDigest:"private" } as unknown as ApiKeyDoc);
   assert.ok(!JSON.stringify(safe).includes("private"));
 });
