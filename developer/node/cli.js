@@ -8,6 +8,7 @@ import { overview } from './help-text.js';
 import { showAccount } from './account.js';
 import { offerUpdate } from './update-check.js';
 import { showTitle, paint, creatorLink, clean, renderSearch } from './ui.js';
+import { workspaceAvailable, selectAction, menu } from './workspace.js';
 const attribution='https://t.me/thatonearyan';
 const version=()=>JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version;
 const commandHelp={
@@ -58,15 +59,23 @@ async function runSearch(base,token,args){
  }catch(error){if(fd!==null){try{closeSync(fd)}catch{}try{const current=lstatSync(opts.output);if(current.ino===identity.ino&&current.dev===identity.dev)unlinkSync(opts.output)}catch{}}throw error}
 }
 async function home(){
- await showTitle();console.log(paint('  ACCOUNT  /  FIELD TERMINAL','2'));console.log('  Created by '+creatorLink()+'\n');
+ let fullscreen=workspaceAvailable(),showMenu=true,previous='';
+ if(!fullscreen){await showTitle();console.log(paint('  ACCOUNT  /  FIELD TERMINAL','2'));console.log('  Created by '+creatorLink()+'\n')}
  try{await offerUpdate({current:version(),interactive:true,performUpdate:update})}catch(e){console.error('OXINT:',e.message)}
  const choices={'2':['account'],'3':['status'],'4':['get-key'],'5':['doctor'],'6':['help'],'7':['update'],'8':['logout'],'9':['login']};
- while(true){console.log(paint('  ┌─ YOUR WORKSPACE ─────────────────────────┐','36'));console.log('  │  1  Search              2  Account       │\n  │  3  Daily free usage    4  API key plans │\n  │  5  Diagnostics         6  Help          │\n  │  7  Update              8  Log out       │\n  │  9  Sign in             0  Exit          │');console.log(paint('  └──────────────────────────────────────────┘','36'));
-  const choice=(await prompt('  Choose 0–9: '))?.trim().toLowerCase();if(choice==null||['0','q','quit','exit'].includes(choice)){console.log('\n  Goodbye.');return 0}
+ while(true){let choice;
+  if(fullscreen){choice=await selectAction(previous);if(choice==null){console.log('  Goodbye.');return 0}if(choice==='fallback'){fullscreen=false;showMenu=true;console.log('  Terminal too small for the animated workspace; using the compact menu.');continue}previous=choice}
+  else{
+   if(showMenu){if((process.stdout.columns||80)<50){console.log('  YOUR WORKSPACE');for(const [key,label] of menu)console.log(`  [${key}] ${label}`)}else{console.log(paint('  ┌─ YOUR WORKSPACE ─────────────────────────┐','36'));console.log('  │  1  Search              2  Account       │\n  │  3  Daily free usage    4  API key plans │\n  │  5  Diagnostics         6  Help          │\n  │  7  Update              8  Log out       │\n  │  9  Sign in             0  Exit          │');console.log(paint('  └──────────────────────────────────────────┘','36'))}showMenu=false}
+   choice=(await prompt('  Choose 0–9: '))?.trim().toLowerCase();if(choice==null||['0','q','quit','exit'].includes(choice)){console.log('\n  Goodbye.');return 0}if(!choice)continue;
+  }
   let args=choices[choice];if(choice==='1'){const query=(await prompt('  Search query (blank to cancel): '))?.trim();if(!query)continue;const format=(await prompt('  Output: [J]SON or [H]uman-readable summary? '))?.trim().toLowerCase();if(format==null)continue;if(!['','j','json','h','hrs'].includes(format)){console.log('  Choose J or H.\n');continue}args=['search',query,...(['h','hrs'].includes(format)?['--hrs']:[])]}
-  if(!args){console.log('  Please choose a number from 0 to 9.\n');continue}await run(args);console.log();
+  if(!args){console.log('  Please choose a number from 0 to 9.');continue}await run(args);
+  if(fullscreen){if(await prompt('\n  Press Enter to return to the workspace...')===null){console.log('\n  Goodbye.');return 0}}
+  else {console.log();showMenu=true}
  }
 }
+
 async function run(argv){
  try{
   if(argv.includes('--no-color')){process.env.NO_COLOR='1';argv=argv.filter(a=>a!=='--no-color')}

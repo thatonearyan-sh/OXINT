@@ -212,6 +212,16 @@ class NewFeaturesTest(unittest.TestCase):
         output=io.StringIO()
         with patch('shutil.get_terminal_size',return_value=os.terminal_size((30,24))),redirect_stdout(output): _ui.show_title()
         self.assertEqual(output.getvalue(),'OXINT\n')
+    def test_workspace_header_and_menu_layout(self):
+        import re
+        from oxint import _workspace as ws
+        for elapsed in (0, 1, 2.5, 4, 6, 8, 10):
+            rows=ws.header_rows(elapsed,66)
+            self.assertEqual(len(rows),6)
+            self.assertTrue(all(len(re.sub(r'\x1b\[[0-9;]*m','',row))==66 for row in rows))
+        box=ws.menu_box(ws.MatrixRain(17,8),'6')
+        self.assertIn('MATRIX STREAM',box);self.assertIn('[6] Help',box);self.assertIn('\x1b[7;36m[6] Help',box)
+
     def test_json_and_summary_do_not_repeat_search(self):
         code,out,err=self.run_cli(['search','x']);self.assertEqual(code,0);self.assertEqual(json.loads(out)['results'][0]['query'],'x');self.assertEqual(len(self.requests),1)
         self.requests.clear();code,out,err=self.run_cli(['search','x','--hrs']);self.assertEqual(code,0);self.assertIn('test@example.org',out);self.assertNotIn('DO_NOT_PRINT',out);self.assertNotIn('\x1b',out);self.assertEqual(len(self.requests),1)

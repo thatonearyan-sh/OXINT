@@ -20,6 +20,7 @@ from ._transport import verified_https_handler
 from ._help import OVERVIEW
 from ._ui import show_title, creator_link, paint, clean, render_search
 from ._update import latest_release, is_newer
+from . import _workspace
 
 ATTRIBUTION = 'https://t.me/thatonearyan'
 class NoRedirect(HTTPRedirectHandler):
@@ -242,23 +243,40 @@ def api_command(args):
         print('OXINT:',str(e),file=sys.stderr); return 1
 
 def interactive_home():
-    try: show_title()
-    except KeyboardInterrupt: print('\n  Goodbye.'); return 0
-    print(paint('  ACCOUNT  /  FIELD TERMINAL','2')); print('  Created by '+creator_link()+'\n')
+    fullscreen=_workspace.available()
+    if not fullscreen:
+        try: show_title()
+        except KeyboardInterrupt: print('\n  Goodbye.'); return 0
+        print(paint('  ACCOUNT  /  FIELD TERMINAL','2')); print('  Created by '+creator_link()+'\n')
     if offer_update(): return 1
     choices={'1':('search',), '2':('account',), '3':('status',), '4':('api',), '5':('doctor',), '6':('help',), '7':('update',), '8':('logout',), '9':('login',)}
+    show_menu=True; previous=''
     while True:
-        print(paint('  ┌─ YOUR WORKSPACE ─────────────────────────┐','36'))
-        print('  │  1  Search              2  Account       │')
-        print('  │  3  Daily free usage    4  API workspace │')
-        print('  │  5  Diagnostics         6  Help          │')
-        print('  │  7  Update              8  Log out       │')
-        print('  │  9  Sign in             0  Exit          │')
-        print(paint('  └──────────────────────────────────────────┘','36'))
-        try: choice=input('  Choose 0–9: ').strip().lower()
-        except (EOFError,KeyboardInterrupt): print('\n  Goodbye.'); return 0
-        if choice in ('0','q','quit','exit'): print('  Goodbye.'); return 0
-        if choice not in choices: print('  Please choose a number from 0 to 9.\n'); continue
+        if fullscreen:
+            choice=_workspace.select_action(previous)
+            if choice is None: print('  Goodbye.'); return 0
+            if choice=='fallback':
+                fullscreen=False;show_menu=True;print('  Terminal too small for the animated workspace; using the compact menu.');continue
+            previous=choice
+        else:
+            if show_menu:
+                if shutil.get_terminal_size((80,24)).columns < 50:
+                    print('  YOUR WORKSPACE')
+                    for key,label in _workspace.MENU: print(f'  [{key}] {label}')
+                else:
+                    print(paint('  ┌─ YOUR WORKSPACE ─────────────────────────┐','36'))
+                    print('  │  1  Search              2  Account       │')
+                    print('  │  3  Daily free usage    4  API workspace │')
+                    print('  │  5  Diagnostics         6  Help          │')
+                    print('  │  7  Update              8  Log out       │')
+                    print('  │  9  Sign in             0  Exit          │')
+                    print(paint('  └──────────────────────────────────────────┘','36'))
+                show_menu=False
+            try: choice=input('  Choose 0–9: ').strip().lower()
+            except (EOFError,KeyboardInterrupt): print('\n  Goodbye.'); return 0
+            if not choice: continue
+            if choice in ('0','q','quit','exit'): print('  Goodbye.'); return 0
+            if choice not in choices: print('  Please choose a number from 0 to 9.'); continue
         args=list(choices[choice])
         if choice=='4':
             print('  API: 1 Connect   2 Status   3 Health   4 Usage   5 Estimate   6 Key plans   0 Back')
@@ -282,8 +300,12 @@ def interactive_home():
             if answer not in ('','j','json','h','hrs'): print('  Choose J or H.\n'); continue
             args += [query] + (['--hrs'] if answer in ('h','hrs') else [])
         try: run(args)
-        except SystemExit: pass  # help pages use argparse's normal exit
-        print()
+        except SystemExit: pass
+        if fullscreen:
+            try: input('\n  Press Enter to return to the workspace...')
+            except (EOFError,KeyboardInterrupt): print('\n  Goodbye.'); return 0
+        else:
+            print();show_menu=True
 
 
 def run(argv=None):
