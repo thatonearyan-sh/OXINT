@@ -13,11 +13,11 @@ const aryan=[
 ];
 const by=['','','█    ▄  ▄','█▀▀▄ ▀▄▄█','▀▀▀  ▄▄▄▀',''];
 const oxintBy=title.map((row,i)=>row+'  '+by[i].padEnd(9));
-export const menu=[['1','Search'],['2','Account'],['3','Daily free usage'],['4','API workspace'],['5','Diagnostics'],['6','Help'],['7','Update'],['8','Log out'],['9','Sign in'],['0','Exit']];
+export const menu=[['1','Lookup'],['2','Account'],['3','Usage & wallet'],['4','API workspace'],['5','Diagnostics'],['6','Help'],['7','Update'],['8','Log out'],['9','Sign in'],['a','Tools'],['b','History'],['0','Exit']];
 const glyphs=[...'ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ0123456789ABCDEF$#@%&*<>'];
 const enter=.95,hold=1,leave=1.15,oxintTime=enter+hold+leave+.15,aryanTime=7;
 const dim=()=>({columns:process.stdout.columns||80,rows:process.stdout.rows||24});
-export function workspaceAvailable(){const {columns,rows}=dim();return Boolean(process.stdin.isTTY&&supportsColor()&&typeof process.stdin.setRawMode==='function'&&columns>=69&&rows>=21)}
+export function workspaceAvailable(){const {columns,rows}=dim();return Boolean(process.stdin.isTTY&&supportsColor()&&typeof process.stdin.setRawMode==='function'&&columns>=69&&rows>=23)}
 export function headerRows(elapsed,columns,animated=true){
  let phase=animated?(elapsed+enter)%(oxintTime+aryanTime):enter;
  if(phase<oxintTime){const width=oxintBy[0].length,center=Math.floor((columns-width)/2);let offset;
@@ -42,28 +42,28 @@ class MatrixRain{
  row(row){return this.drops.map((head,col)=>{const d=head-row,c=d===0?white:d>0&&d<3?'\x1b[1;92m':d>=3&&d<7?'\x1b[32m':d>=7&&d<this.lengths[col]?'\x1b[2;32m':null;return c?c+this.chars[col][row]+reset+' ':'  '}).join('')+' '.repeat(this.width%2)}
 }
 export function menuBox(rain,selected){
- const left=44,right=rain.width+4,inside=left+1+right,lines=['┌'+'─'.repeat(inside)+'┐',...Array(6).fill('│'+' '.repeat(inside)+'│'),'├'+'─'.repeat(inside)+'┤','│'+' '.repeat(inside)+'│','├'+'─'.repeat(left)+'┬'+'─'.repeat(right)+'┤'];
+ const left=44,right=rain.width+4,inside=left+1+right,lines=['╔'+'═'.repeat(inside)+'╗',...Array(6).fill('║'+' '.repeat(inside)+'║'),'╠'+'═'.repeat(inside)+'╣','║'+' '.repeat(inside)+'║','╠'+'═'.repeat(left)+'╦'+'═'.repeat(right)+'╣'];
  const first=Math.floor((rain.height+2-menu.length)/2);
  for(let i=0;i<rain.height+2;i++){let item=' '.repeat(left);const index=i-first;if(index>=0&&index<menu.length){const [key,label]=menu[index],text=`[${key}] ${label}`,style=key===selected?'\x1b[7;36m':green;item='  '+style+text+reset+' '.repeat(left-2-text.length)}
-  const panel=i===0?green+'┌── '+white+'MATRIX STREAM'+green+' '+'─'.repeat(rain.width-17)+'┐':i===rain.height+1?green+'└'+'─'.repeat(rain.width)+'┘':green+'│'+reset+' '.repeat(rain.width)+green+'│';
-  lines.push('│'+item+cyan+'│ '+panel+reset+cyan+' │');
+  const panel=i===0?green+'╔══ '+white+'MATRIX STREAM'+green+' '+'═'.repeat(rain.width-17)+'╗':i===rain.height+1?green+'╚'+'═'.repeat(rain.width)+'╝':green+'║'+reset+' '.repeat(rain.width)+green+'║';
+  lines.push('║'+item+cyan+'║ '+panel+reset+cyan+' ║');
  }
- lines.push('└'+'─'.repeat(left)+'┴'+'─'.repeat(right)+'┘');return lines.map((line,i)=>`\x1b[${i+1};2H${cyan}${line}${reset}`).join('');
+ lines.push('╚'+'═'.repeat(left)+'╩'+'═'.repeat(right)+'╝');return lines.map((line,i)=>`\x1b[${i+1};2H${cyan}${line}${reset}`).join('');
 }
 export function selectAction(previous=''){
  return new Promise((resolve,reject)=>{
-  const input=process.stdin,oldRaw=Boolean(input.isRaw),animated=process.env.OXINT_NO_ANIMATION!=='1';let selected=/^[1-9]$/.test(previous)?previous:'',size='',rain,redraw=true,lastHeader='',nextRain=0,pending='',timer,done=false;const start=performance.now();
-  function finish(value,error){if(done)return;done=true;clearInterval(timer);input.off('data',onData);input.off('end',onEnd);for(const sig of ['SIGINT','SIGTERM','SIGHUP'])process.off(sig,onSignal);try{input.setRawMode(oldRaw);input.pause()}catch{}try{process.stdout.write(reset+'\x1b[?25h'+(/^[1-9]$/.test(value||'')&&!error?'':'\x1b[?1049l'))}catch{}if(error)reject(error);else resolve(value)}
+  const input=process.stdin,oldRaw=Boolean(input.isRaw),animated=process.env.OXINT_NO_ANIMATION!=='1';let selected=/^[1-9ab]$/.test(previous)?previous:'',size='',rain,redraw=true,lastHeader='',nextRain=0,pending='',timer,done=false;const start=performance.now();
+  function finish(value,error){if(done)return;done=true;clearInterval(timer);input.off('data',onData);input.off('end',onEnd);for(const sig of ['SIGINT','SIGTERM','SIGHUP'])process.off(sig,onSignal);try{input.setRawMode(oldRaw);input.pause()}catch{}try{process.stdout.write(reset+'\x1b[?25h'+(/^[1-9ab]$/.test(value||'')&&!error?'':'\x1b[?1049l'))}catch{}if(error)reject(error);else resolve(value)}
   function onSignal(){finish(null)}function onEnd(){finish(null)}
   function onData(chunk){pending+=chunk.toString('utf8');while(pending&&!done){
    if(pending[0]==='\x1b'){if(pending==='\x1b'||pending==='\x1b[')break;if(pending.startsWith('\x1b[A')||pending.startsWith('\x1b[B')){const delta=pending[2]==='A'?-1:1;pending=pending.slice(3);let index=menu.findIndex(([k])=>k===selected);if(index<0)index=delta===1?-1:0;selected=menu[(index+delta+menu.length)%menu.length][0];redraw=true;continue}pending=pending.slice(1);continue}
    const key=pending[0];pending=pending.slice(1);if(['\x03','\x04','\x1a','q','Q','0'].includes(key))return finish(null);
-   if(key==='\r'||key==='\n'){if(selected==='0')return finish(null);if(selected)return finish(selected)}else if(/^[1-9]$/.test(key)){selected=key;redraw=true}
+   if(key==='\r'||key==='\n'){if(selected==='0')return finish(null);if(selected)return finish(selected)}else if(/^[1-9ab]$/i.test(key)){selected=key.toLowerCase();redraw=true}
   }}
   function draw(){try{
    const {columns,rows}=dim(),now=performance.now(),nextSize=columns+'x'+rows;
-   if(nextSize!==size){size=nextSize;if(columns<69||rows<21)return finish('fallback');rain=new MatrixRain(Math.min(36,columns-52),Math.min(13,rows-13));if(!animated)for(let i=0;i<8;i++)rain.advance();process.stdout.write('\x1b[2J\x1b[H');redraw=true;lastHeader='';nextRain=now}
-   let out='';if(redraw){out+=menuBox(rain,selected);const column=3+Math.max(0,Math.floor((49+rain.width-'t.me/thatonearyan'.length)/2));out+=`\x1b[9;${column}H\x1b[4;36m${creatorLink()}${reset}`;out+=`\x1b[1;4H${cyan} ↑/↓ or number: select   Enter: open   0: exit ${reset}`}
+   if(nextSize!==size){size=nextSize;if(columns<69||rows<23)return finish('fallback');rain=new MatrixRain(Math.min(36,columns-52),Math.min(13,rows-13));if(!animated)for(let i=0;i<8;i++)rain.advance();process.stdout.write('\x1b[2J\x1b[H');redraw=true;lastHeader='';nextRain=now}
+   let out='';if(redraw){out+=menuBox(rain,selected);const column=3+Math.max(0,Math.floor((49+rain.width-'t.me/thatonearyan'.length)/2));out+=`\x1b[9;${column}H\x1b[4;36m${creatorLink()}${reset}`;out+=`\x1b[1;4H${cyan} ↑/↓ or 1–9 / a / b: select   Enter: open   0: exit ${reset}`}
    const frame=headerRows((now-start)/1000,49+rain.width,animated).map((line,i)=>`\x1b[${i+2};3H${line}`).join('');
    if(redraw||(animated&&frame!==lastHeader)){out+=frame;lastHeader=frame}
    if(redraw||(animated&&now>=nextRain)){if(animated&&now>=nextRain){rain.advance();nextRain=now+65}for(let i=0;i<rain.height;i++)out+=`\x1b[${12+i};50H${rain.row(i)}`}
@@ -79,13 +79,13 @@ export function drawPanel(titleText,body,footer='Esc: back',position=null,total=
  const {columns,rows}=dim();if(columns<45||rows<16)return false;
  const width=columns-2,inner=width-2,cap=v=>clean(v,100000).slice(0,inner-2).padEnd(inner-2);
  const heading=(' OXINT  /  '+clean(titleText,36).toUpperCase()+' ').slice(0,inner);
- const lines=[cyan+'┌'+heading+'─'.repeat(inner-heading.length)+'┐'+reset];
- for(const line of headerRows(0,inner-2,false))lines.push(cyan+'│ '+reset+line+cyan+' │'+reset);
+ const lines=[cyan+'╔'+heading+'═'.repeat(inner-heading.length)+'╗'+reset];
+ for(const line of headerRows(0,inner-2,false))lines.push(cyan+'║ '+reset+line+cyan+' ║'+reset);
  const link=creatorLink(),label=link==='https://t.me/thatonearyan'?link:'t.me/thatonearyan',left=Math.max(0,Math.floor((inner-label.length)/2));
- lines.push(cyan+'│'+' '.repeat(left)+'\x1b[4;36m'+link+reset+' '.repeat(inner-left-label.length)+cyan+'│'+reset);
- lines.push(cyan+'├'+'─'.repeat(inner)+'┤'+reset);
- for(let i=0;i<rows-11;i++)lines.push(cyan+'│ '+reset+cap(body[i]||'')+cyan+' │'+reset);
- let foot=(' '+clean(footer,inner)+(position!==null&&total?'  '+position+'/'+total:'')+' ').slice(0,inner);lines.push(cyan+'└'+foot+'─'.repeat(inner-foot.length)+'┘'+reset);
+ lines.push(cyan+'║'+' '.repeat(left)+'\x1b[4;36m'+link+reset+' '.repeat(inner-left-label.length)+cyan+'║'+reset);
+ lines.push(cyan+'╠'+'═'.repeat(inner)+'╣'+reset);
+ for(let i=0;i<rows-11;i++)lines.push(cyan+'║ '+reset+cap(body[i]||'')+cyan+' ║'+reset);
+ let foot=(' '+clean(footer,inner)+(position!==null&&total?'  '+position+'/'+total:'')+' ').slice(0,inner);lines.push(cyan+'╚'+foot+'═'.repeat(inner-foot.length)+'╝'+reset);
  process.stdout.write(lines.map((line,i)=>`\x1b[${i+1};1H\x1b[2K${line}`).join('')+`\x1b[${rows};1H\x1b[2K`);return true;
 }
 function rawWidget(start){

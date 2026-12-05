@@ -19,8 +19,8 @@ ARYAN = (
 )
 BY = ("", "", "█    ▄  ▄", "█▀▀▄ ▀▄▄█", "▀▀▀  ▄▄▄▀", "")
 OXINT_BY = tuple(f'{large}  {small:<9}' for large, small in zip(TITLE, BY))
-MENU = (('1','Search'),('2','Account'),('3','Daily free usage'),('4','API workspace'),
-        ('5','Diagnostics'),('6','Help'),('7','Update'),('8','Log out'),('9','Sign in'),('0','Exit'))
+MENU = (('1','Lookup'),('2','Account'),('3','Usage & wallet'),('4','API workspace'),
+        ('5','Diagnostics'),('6','Help'),('7','Update'),('8','Log out'),('9','Sign in'),('a','Tools'),('b','History'),('0','Exit'))
 CYAN, GREEN, WHITE = '\033[36m', '\033[1;32m', '\033[1;37m'
 GLYPHS = 'ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ0123456789ABCDEF$#@%&*<>'
 ENTER, HOLD, LEAVE = .95, 1., 1.15
@@ -40,7 +40,7 @@ def available():
         termios.tcgetattr(sys.stdin.fileno())
     except (ImportError, OSError, ValueError): return False
     cols, rows = dimensions()
-    return cols >= 69 and rows >= 21
+    return cols >= 69 and rows >= 23
 
 
 def header_rows(elapsed, columns, animated=True):
@@ -104,19 +104,19 @@ class MatrixRain:
 
 def menu_box(rain,selected):
     left=44;right=rain.width+4;inside=left+1+right
-    lines=['┌'+'─'*inside+'┐']+['│'+' '*inside+'│']*6
-    lines+=['├'+'─'*inside+'┤','│'+' '*inside+'│','├'+'─'*left+'┬'+'─'*right+'┤']
+    lines=['╔'+'═'*inside+'╗']+['║'+' '*inside+'║']*6
+    lines+=['╠'+'═'*inside+'╣','║'+' '*inside+'║','╠'+'═'*left+'╦'+'═'*right+'╣']
     first=(rain.height+2-len(MENU))//2
     for i in range(rain.height+2):
         menu=' '*left;index=i-first
         if 0<=index<len(MENU):
             key,label=MENU[index];item=f'[{key}] {label}';style='\033[7;36m' if key==selected else GREEN
             menu='  '+style+item+RESET+' '*(left-2-len(item))
-        if i==0: panel=GREEN+'┌── '+WHITE+'MATRIX STREAM'+GREEN+' '+'─'*(rain.width-17)+'┐'
-        elif i==rain.height+1: panel=GREEN+'└'+'─'*rain.width+'┘'
-        else: panel=GREEN+'│'+RESET+' '*rain.width+GREEN+'│'
-        lines.append('│'+menu+CYAN+'│ '+panel+RESET+CYAN+' │')
-    lines.append('└'+'─'*left+'┴'+'─'*right+'┘')
+        if i==0: panel=GREEN+'╔══ '+WHITE+'MATRIX STREAM'+GREEN+' '+'═'*(rain.width-17)+'╗'
+        elif i==rain.height+1: panel=GREEN+'╚'+'═'*rain.width+'╝'
+        else: panel=GREEN+'║'+RESET+' '*rain.width+GREEN+'║'
+        lines.append('║'+menu+CYAN+'║ '+panel+RESET+CYAN+' ║')
+    lines.append('╚'+'═'*left+'╩'+'═'*right+'╝')
     return ''.join(f'\033[{row};2H{CYAN}{line}{RESET}' for row,line in enumerate(lines,1))
 
 
@@ -133,13 +133,13 @@ def select_action(previous=''):
                 try: old_handlers[sig]=signal.signal(sig,interrupt)
                 except (ValueError,OSError): pass
         tty.setcbreak(fd);sys.stdout.write('\033[?1049h\033[?25l');entered=True
-        start=time.monotonic();selected=previous if previous in '123456789' else '';size=None;redraw=True;last_header=None;next_rain=0;pending=b''
+        start=time.monotonic();selected=previous if previous in '123456789ab' else '';size=None;redraw=True;last_header=None;next_rain=0;pending=b''
         animated=os.environ.get('OXINT_NO_ANIMATION')!='1'
         while True:
             current=dimensions();now=time.monotonic()
             if current!=size:
                 size=current
-                if size[0]<69 or size[1]<21:return 'fallback'
+                if size[0]<69 or size[1]<23:return 'fallback'
                 rain=MatrixRain(min(36,size[0]-52),min(13,size[1]-13))
                 if not animated:
                     for _ in range(8): rain.advance()
@@ -149,7 +149,7 @@ def select_action(previous=''):
                 link=creator_link();column=3+max(0,(49+rain.width-len('t.me/thatonearyan'))//2)
                 sys.stdout.write(f'\033[9;{column}H\033[4;36m{link}{RESET}')
                 # Short instructions are inside the top panel, away from logo and link.
-                hint='↑/↓ or number: select   Enter: open   0: exit'
+                hint='↑/↓ or 1–9 / a / b: select   Enter: open   0: exit'
                 sys.stdout.write(f'\033[1;4H{CYAN} {hint} {RESET}')
             frame=header_rows(now-start,49+rain.width,animated)
             if redraw or (animated and frame!=last_header):
@@ -177,7 +177,7 @@ def select_action(previous=''):
                         if selected=='0':return None
                         if selected:
                             keep_screen=True;return selected
-                    elif b'1'<=key<=b'9':selected=key.decode();redraw=True
+                    elif b'1'<=key<=b'9' or key.lower() in (b'a',b'b'):selected=key.decode().lower();redraw=True
     except (KeyboardInterrupt,EOFError):return None
     finally:
         for sig,handler in old_handlers.items():signal.signal(sig,handler)
@@ -207,22 +207,22 @@ def draw_panel(title, body, footer='Esc: back', *, position=None, total=None):
     cap=lambda value:_safe(value,100000)[:inner-2].ljust(inner-2)
     heading=' OXINT  /  '+_safe(title,36).upper()+' '
     heading=heading[:inner]
-    out=[CYAN+'┌'+heading+'─'*(inner-len(heading))+'┐'+RESET]
+    out=[CYAN+'╔'+heading+'═'*(inner-len(heading))+'╗'+RESET]
     logo=header_rows(0,inner-2,False)
-    for line in logo:out.append(CYAN+'│ '+RESET+line+CYAN+' │'+RESET)
+    for line in logo:out.append(CYAN+'║ '+RESET+line+CYAN+' ║'+RESET)
     label='t.me/thatonearyan';left=max(0,(inner-len(label))//2)
     # OSC 8 is only emitted in terminals known to support it.
     link=creator_link(); visible=label if link!= 'https://'+label else 'https://'+label
     left=max(0,(inner-len(visible))//2)
-    out.append(CYAN+'│'+(' '*left)+'\033[4;36m'+link+RESET+' '*(inner-left-len(visible))+CYAN+'│'+RESET)
-    out.append(CYAN+'├'+'─'*inner+'┤'+RESET)
+    out.append(CYAN+'║'+(' '*left)+'\033[4;36m'+link+RESET+' '*(inner-left-len(visible))+CYAN+'║'+RESET)
+    out.append(CYAN+'╠'+'═'*inner+'╣'+RESET)
     usable=rows-11
     for i in range(usable):
         text=body[i] if i<len(body) else ''
-        out.append(CYAN+'│ '+RESET+cap(text)+CYAN+' │'+RESET)
+        out.append(CYAN+'║ '+RESET+cap(text)+CYAN+' ║'+RESET)
     suffix=f'  {position}/{total}' if position is not None and total else ''
     foot=' '+_safe(footer,inner)+suffix+' ';foot=foot[:inner]
-    out.append(CYAN+'└'+foot+'─'*(inner-len(foot))+'┘'+RESET)
+    out.append(CYAN+'╚'+foot+'═'*(inner-len(foot))+'╝'+RESET)
     sys.stdout.write(''.join(f'\033[{i+1};1H\033[2K{line}' for i,line in enumerate(out)) + f'\033[{rows};1H\033[2K');sys.stdout.flush();return True
 
 

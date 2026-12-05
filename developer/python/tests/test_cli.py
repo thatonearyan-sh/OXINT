@@ -23,7 +23,7 @@ class CliTest(unittest.TestCase):
         def request(base,path,token=None,payload=None,method=None):
             calls.append((path,token,payload,method))
             if path=='/api/cli' and payload:return {'session':'test-session','dailyFreeRemaining':5,'dailyFreeEffectiveLimit':5}
-            if path=='/api/cli/search':return {'ok':True,'results':[{'username':'unchanged'}]}
+            if path=='/api/cli/lookup':return {'ok':True,'results':[{'username':'unchanged'}]}
             return {'ok':True,'fullName':'Test User','dailyFreeRemaining':4,'dailyFreeEffectiveLimit':5}
         output=io.StringIO()
         with patch.dict(sys.modules,{'keyring':fake}), patch.dict(os.environ,{'OXINT_SITE_URL':'http://127.0.0.1:3000'}),patch.object(cli,'request',side_effect=request),patch.object(cli.webbrowser,'open'),patch('builtins.input',return_value='fixture-secret-value'),redirect_stdout(output),redirect_stderr(output):
@@ -131,7 +131,7 @@ class CliTest(unittest.TestCase):
             self.assertIn(expected.lower(),output.getvalue().lower())
         output=io.StringIO()
         with redirect_stdout(output), self.assertRaises(SystemExit): cli.run(['help','search'])
-        self.assertIn('never paid wallet fallback',output.getvalue())
+        self.assertIn('one-time account approval',output.getvalue())
 
     def test_update_prompt_yes_no_offline_and_noninteractive(self):
         def attempt(latest, answer, interactive=True, error=None):

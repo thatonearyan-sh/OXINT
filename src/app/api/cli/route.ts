@@ -14,7 +14,8 @@ export async function POST(req:NextRequest){
  const r=await authenticateWithPasscode({passcode,ip:getClientIp(req),userAgent:'OXINT CLI',sessionKind:'cli'});
  if(!r.ok)return NextResponse.json({ok:false,error:r.error,conflict:!!r.conflict},{status:r.status,headers});
  if(r.role!=='key'){await revokeSessionByToken(r.token);return NextResponse.json({ok:false,error:'Use your personal account passcode.'},{status:401,headers});}
- return NextResponse.json({ok:true,session:r.token,clientId:r.clientId,fullName:r.fullName,dailyFreeRemaining:r.dailyFreeRemaining,dailyFreeEffectiveLimit:r.dailyFreeEffectiveLimit},{headers});
+ const signedIn = await resolveSessionFromToken(r.token);
+ return NextResponse.json({ok:true,session:r.token,clientId:r.clientId,cliHistoryAccount:signedIn.keyId ?? null,fullName:r.fullName,dailyFreeRemaining:r.dailyFreeRemaining,dailyFreeEffectiveLimit:r.dailyFreeEffectiveLimit},{headers});
 }
 export async function GET(req:NextRequest){
  const token=bearer(req);if(!token)return NextResponse.json({ok:false,error:'Sign in with oxint login.'},{status:401,headers});
@@ -43,7 +44,7 @@ export async function GET(req:NextRequest){
  // Explicit, read-only self-account fields only. Never serialize the session,
  // passcode, key documents, order credentials or payment links.
  return NextResponse.json({
-  ok:true, accountDetailsVersion:1, cliSearchOptionsVersion:1,
+  ok:true, accountDetailsVersion:1, cliSearchOptionsVersion:1, cliWalletApprovalVersion:1, cliWalletApproved:ctx.cliWalletApproved === true, cliHistoryAccount:ctx.keyId ?? null,
   clientId:ctx.clientId ?? null, fullName:ctx.fullName ?? null, email:ctx.email || null,
   planTier:ctx.planTier ?? null, planName:plan?.name ?? ctx.planTier ?? null,
   passType:ctx.passType ?? 'none', passActive:Boolean(ctx.passActive), passExpiresAt:ctx.passExpiresAt ?? null,

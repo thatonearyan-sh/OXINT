@@ -85,10 +85,11 @@ export function normalizeEnrichTarget(
 export async function executeEnrichLookup(
   kind: EnrichKind,
   normalized: string,
-  bypassCache = false
+  bypassCache = false,
+  noStoreCache = false
 ): Promise<{ ok: true; cached: boolean; result: Record<string, unknown> } | { ok: false; status: number; error: string }> {
   const cacheKey = `enrich:${kind}:${normalized}`;
-  if (!bypassCache) {
+  if (!bypassCache && !noStoreCache) {
     const cached = await getJsonCache<Record<string, unknown>>(cacheKey);
     if (cached) {
       return { ok: true, cached: true, result: cached };
@@ -238,7 +239,7 @@ export async function executeEnrichLookup(
     };
   }
 
-  if (result) {
+  if (result && !noStoreCache) {
     await setJsonCache(cacheKey, result, kind === "ssl" ? 15 * 60 : CACHE_TTL_24H);
   }
 

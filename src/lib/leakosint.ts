@@ -254,7 +254,8 @@ async function callUpstream(
   token: string,
   effectiveQueries: string[],
   limit: number,
-  lang: string
+  lang: string,
+  allowRetry = true
 ): Promise<UpstreamSingleResponse[] & { totalTime?: number }> {
   try {
     return await callUpstreamOnce(token, effectiveQueries, limit, lang);
@@ -262,7 +263,7 @@ async function callUpstream(
     const retryable =
       err instanceof LeakOsintError &&
       (err.code === "UPSTREAM_502" || err.code === "UPSTREAM_TIMEOUT" || err.code === "UPSTREAM_BAD_JSON");
-    if (!retryable) throw err;
+    if (!retryable || !allowRetry) throw err;
     await new Promise((resolve) => setTimeout(resolve, 650));
     return callUpstreamOnce(token, effectiveQueries, limit, lang);
   }
@@ -307,6 +308,7 @@ export async function executeOsintSearch(options: {
   keyMode?: KeyMode;
   channelPolicy?: UpstreamChannelPolicy;
   bypassCache?: boolean;
+  noStoreCache?: boolean;
   onAfter?: (task: () => Promise<void>) => void;
 }): Promise<SearchApiResponse> {
   const rawQueries = parseBatchInput(options.query);
@@ -327,7 +329,7 @@ export async function executeOsintSearch(options: {
   const missIndices: number[] = [];
   let cacheHits = 0;
 
-  if (!options.bypassCache) {
+  if (!options.bypassCache && !options.noStoreCache) {
     const cachedChecks = await Promise.all(cacheKeys.map((key) => getCachedResult(key)));
     cachedChecks.forEach((hit, idx) => {
       if (hit) {
@@ -353,7 +355,7 @@ export async function executeOsintSearch(options: {
       const candidate = candidates[cIdx];
       const attemptStart = Date.now();
       try {
-        const blocks = await callUpstream(candidate.token, missQueries, limit, lang);
+        const blocks = await callUpstream(candidate.token, missQueries, limit, lang, !options.noStoreCache);
         const firstErrorBlock = blocks.find((b) => b && (b.Error || b["Error code"]));
         if (firstErrorBlock?.Error) throw mapUpstreamError(firstErrorBlock.Error);
         if (firstErrorBlock?.["Error code"]) throw mapUpstreamError(firstErrorBlock["Error code"]);
@@ -386,7 +388,7 @@ export async function executeOsintSearch(options: {
           });
         if (options.onAfter) options.onAfter(errTask);
         else void errTask();
-        if (cIdx + 1 < candidates.length && shouldFailoverUpstream(err)) continue;
+        if (!options.noStoreCache && cIdx + 1 < candidates.length && shouldFailoverUpstream(err)) continue;
         throw err;
       }
     }
@@ -415,7 +417,7 @@ export async function executeOsintSearch(options: {
         block
       );
       results[origIdx] = normalized;
-      pendingWrites.push(setCachedResult(cacheKeys[origIdx], normalized));
+      if (!options.noStoreCache) pendingWrites.push(setCachedResult(cacheKeys[origIdx], normalized));
     });
 
     if (pendingWrites.length > 0) {

@@ -63,8 +63,8 @@ for command in COMMANDS:
     # Arrow navigation and a cancelled search must return without sending a query.
     t=Terminal(command)
     try:
-        t.wait(b'MATRIX STREAM');mark=len(t.data);t.send(b'\x1b[B');t.wait(b'[1] Search',mark)
-        t.send(b'\r');t.wait(b'Search query',mark);assert b'\x1b[?1049l' not in t.data[mark:];mark=len(t.data);t.send(b'\x1b');t.wait(b'MATRIX STREAM',mark)
+        t.wait(b'MATRIX STREAM');mark=len(t.data);t.send(b'\x1b[B');t.wait(b'[1] Lookup',mark)
+        t.send(b'\r');t.wait(b'Lookup query',mark);assert b'\x1b[?1049l' not in t.data[mark:];mark=len(t.data);t.send(b'\x1b');t.wait(b'MATRIX STREAM',mark)
         t.send(b'0');t.proc.wait(timeout=5);assert t.proc.returncode==0;t.restored()
     finally:t.close()
     # Resizing while open restores the terminal, then uses the compact menu.
@@ -84,7 +84,7 @@ for command in COMMANDS:
     # Termination from inside a field restores the alternate screen and terminal mode.
     t=Terminal(command)
     try:
-        t.wait(b'MATRIX STREAM');t.send(b'1\r');t.wait(b'Search query');t.proc.send_signal(signal.SIGTERM);t.proc.wait(timeout=5);t.restored()
+        t.wait(b'MATRIX STREAM');t.send(b'1\r');t.wait(b'Lookup query');t.proc.send_signal(signal.SIGTERM);t.proc.wait(timeout=5);t.restored()
     finally:t.close()
     # Clean up terminal state when terminated while the workspace is active.
     t=Terminal(command)

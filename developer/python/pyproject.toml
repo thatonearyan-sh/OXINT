@@ -3,11 +3,11 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 [project]
 name = "oxint"
-version = "1.2.4"
+version = "1.2.5"
 description = "OXINT API v1 Python client · t.me/thatonearyan"
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = ["keyring>=24,<26", "certifi>=2024.2.2"]
+dependencies = ["keyring>=24,<26", "certifi>=2024.2.2", "cryptography>=42,<47"]
 [project.scripts]
 oxint = "oxint.cli:main"
 [tool.setuptools.packages.find]

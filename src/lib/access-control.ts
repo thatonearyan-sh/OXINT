@@ -29,6 +29,8 @@ export interface AccessKeyDoc {
   allowedOffers: OfferId[];
   maxSessions: number;
   creditsUsd: number | null;
+  cliWalletApproved?: boolean;
+  cliWalletApprovedAt?: Date | null;
   planTier?: string;
   passType?: PassKind;
   passExpiresAt?: Date | null;
@@ -64,6 +66,7 @@ export interface SessionContext {
   authenticated: boolean;
   kicked?: boolean;
   sessionKind?: "cli";
+  cliWalletApproved?: boolean;
   sessionId?: string;
   keyId?: string;
   clientId?: string;
@@ -262,6 +265,7 @@ function buildKeySessionContext(keyDoc: AccessKeyDoc, sessionId?: string): Sessi
     freeApiKeySlots: Math.max(0, keyDoc.freeApiKeySlots ?? 0),
     allowedOffers: sanitizeOffers(keyDoc.allowedOffers),
     creditsUsd: typeof keyDoc.creditsUsd === "number" ? keyDoc.creditsUsd : null,
+    cliWalletApproved: keyDoc.cliWalletApproved === true,
     dailyFreeLimit: quota.dailyFreeLimit,
     dailyFreeEffectiveLimit: quota.dailyFreeEffectiveLimit,
     dailyFreeUsed: quota.dailyFreeUsed,
@@ -632,8 +636,9 @@ export async function refundDailyFreeQuota(keyId: string, units = 1): Promise<nu
 export async function reserveKeyCredits(
   keyId: string,
   amountUsd: number,
-  tx?: { db: Db; session: ClientSession }
-): Promise<{ reserved: boolean; remainingCreditsUsd: number | null }> {
+  tx?: { db: Db; session: ClientSession },
+  requireCliApproval = false
+): Promise<{ reserved: boolean; remainingCreditsUsd: number | null; approvalRequired?: boolean }> {
   if ((!tx && !hasMongoDb()) || amountUsd <= 0) return { reserved: true, remainingCreditsUsd: null };
   const db = tx?.db ?? await getMongoDb();
   if (!db) return { reserved: false, remainingCreditsUsd: 0 };
@@ -641,11 +646,13 @@ export async function reserveKeyCredits(
   const existing = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: keyId }, { session: tx?.session });
   if (!existing || !existing.active) return { reserved: false, remainingCreditsUsd: 0 };
   if (existing.creditsUsd === null) return { reserved: true, remainingCreditsUsd: null };
+  if (requireCliApproval && existing.cliWalletApproved !== true) return { reserved: false, remainingCreditsUsd: existing.creditsUsd ?? 0, approvalRequired: true };
 
   const updated = await db.collection<AccessKeyDoc>("access_keys").findOneAndUpdate(
     {
       _id: keyId,
       active: true,
+      ...(requireCliApproval ? { cliWalletApproved: true } : {}),
       creditsUsd: { $ne: null },
       $expr: { $gte: [tx ? { $round: ["$creditsUsd", 6] } : { $add: ["$creditsUsd", 1e-6] }, amountUsd] },
     },
@@ -662,6 +669,11 @@ export async function reserveKeyCredits(
   );
 
   if (!updated) {
+    if (requireCliApproval) {
+      const current = await db.collection<AccessKeyDoc>("access_keys").findOne({ _id: keyId }, { session: tx?.session });
+      if (current?.active && current.creditsUsd !== null && current.cliWalletApproved !== true)
+        return { reserved: false, remainingCreditsUsd: current.creditsUsd ?? 0, approvalRequired: true };
+    }
     return { reserved: false, remainingCreditsUsd: existing.creditsUsd ?? 0 };
   }
   return { reserved: true, remainingCreditsUsd: updated.creditsUsd ?? 0 };
