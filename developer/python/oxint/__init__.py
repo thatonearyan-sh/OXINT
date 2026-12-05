@@ -4,6 +4,7 @@ import os
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from ._transport import verified_https_handler
 
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl): return None
@@ -33,7 +34,7 @@ class Oxint:
         if idempotency_key: headers["Idempotency-Key"] = idempotency_key
         req = Request(url, data=payload, headers=headers)
         try:
-            with build_opener(_NoRedirect).open(req, timeout=self.timeout) as response:
+            with build_opener(_NoRedirect, verified_https_handler()).open(req, timeout=self.timeout) as response:
                 result = json.loads(response.read())
                 if isinstance(result, dict):
                     result.setdefault("oxintAttribution", "https://t.me/thatonearyan")

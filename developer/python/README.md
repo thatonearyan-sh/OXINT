@@ -31,3 +31,7 @@ Successful SDK responses include `oxintAttribution: "https://t.me/thatonearyan"`
 After installation run `oxint login` to open the OXINT sign-in page and paste your account passcode in the terminal. `oxint status` shows your account allowance, `oxint search "your query"` uses a shared free lookup, `oxint get-key` opens API-key plans and `oxint logout` signs out. Use `oxint --help` or `oxint search --help` for help. The CLI requires an available secure operating-system credential store; it does not silently save sessions in plain text. Account login is separate from developer API keys. The account CLI requires an OXINT server version supporting the CLI routes.
 
 For a different deployment, `OXINT_SITE_URL` selects the CLI website origin, and `OXINT_API_BASE_URL` sets the SDK API base URL. Use HTTPS except for local tests.
+
+The login prompt displays the passcode as you paste it; keep your screen and terminal recordings private. Typing it at the prompt does not put it in shell command history.
+
+If login reports a TLS certificate problem, update the package, check your proxy or VPN, and ensure Python trusts your network's CA. Certificate verification stays enabled; do not disable it. `OXINT_SITE_URL` must match the site where the account was created. A running website does not guarantee its CLI routes are up to date.

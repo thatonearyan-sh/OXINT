@@ -1,6 +1,7 @@
 """Account-based OXINT command line interface."""
 import argparse
-import getpass
+import socket
+import ssl
 import json
 import os
 import sys
@@ -8,6 +9,7 @@ import webbrowser
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from ._transport import verified_https_handler
 
 ATTRIBUTION = 'https://t.me/thatonearyan'
 class NoRedirect(HTTPRedirectHandler):
@@ -27,12 +29,35 @@ def request(base, path, token=None, payload=None, method=None):
     if token: headers['Authorization'] = 'Bearer ' + token
     req = Request(base + path, data=data, headers=headers, method=method)
     try:
-        with build_opener(NoRedirect).open(req, timeout=65) as r: return json.loads(r.read())
+        with build_opener(NoRedirect, verified_https_handler()).open(req, timeout=65) as response:
+            try: result = json.loads(response.read())
+            except (ValueError, UnicodeDecodeError):
+                raise RuntimeError('The server returned an invalid response. Check OXINT_SITE_URL and the deployed site version.') from None
+            if not isinstance(result, dict):
+                raise RuntimeError('The server returned an invalid response. Check OXINT_SITE_URL and the deployed site version.')
+            return result
     except HTTPError as e:
         try: result = json.loads(e.read())
         except (ValueError, UnicodeDecodeError): result = {}
-        raise RuntimeError(result.get('error', 'OXINT could not complete the request.')) from None
-    except (URLError, TimeoutError, OSError, ValueError): raise RuntimeError('Could not reach OXINT. Check your connection and site URL.') from None
+        if not isinstance(result, dict): result = {}
+        if 300 <= e.code < 400:
+            raise RuntimeError('The site redirected the request. Check OXINT_SITE_URL; credentials were not forwarded.') from None
+        raise RuntimeError(result.get('error') or f'OXINT returned HTTP {e.code}. Check the deployed site and URL.') from None
+    except URLError as e:
+        reason = e.reason
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            raise RuntimeError('TLS certificate verification failed. Check your Mac Python certificates, network proxy and site URL; verification was not disabled.') from None
+        if isinstance(reason, (TimeoutError, socket.timeout)):
+            raise RuntimeError('The connection timed out. Check your network and site URL.') from None
+        if isinstance(reason, socket.gaierror):
+            raise RuntimeError('Could not resolve the site hostname. Check your network and OXINT_SITE_URL.') from None
+        raise RuntimeError('Could not connect to OXINT. Check your network, proxy and OXINT_SITE_URL.') from None
+    except (TimeoutError, socket.timeout):
+        raise RuntimeError('The connection timed out. Check your network and site URL.') from None
+    except ssl.SSLCertVerificationError:
+        raise RuntimeError('TLS certificate verification failed. Check your Mac Python certificates, network proxy and site URL; verification was not disabled.') from None
+    except OSError:
+        raise RuntimeError('Could not connect to OXINT. Check your network, proxy and OXINT_SITE_URL.') from None
 
 def store():
     try:
@@ -52,6 +77,8 @@ def run(argv=None):
     sub.add_parser('get-key',help='Open API-key plans and key management')
     search=sub.add_parser('search',help='Use a free lookup from your account allowance')
     search.add_argument('query',help='The single search query')
+    if argv is None: argv=sys.argv[1:]
+    if not argv: parser.print_help(); return 0
     args=parser.parse_args(argv)
     try:
         base=site_url(); service='oxint-cli:'+base
@@ -60,10 +87,13 @@ def run(argv=None):
         kr=store()
         if args.command=='login':
             url=base+'/cli-login'; print('Open this page to create an account or sign in:',url); webbrowser.open(url)
-            code=getpass.getpass('Paste your account passcode: ').strip()
+            print('Your passcode will be visible on screen. Keep it private.')
+            try: code=input('Paste your account passcode: ').strip()
+            except EOFError: raise RuntimeError('No passcode entered.') from None
             if not code: raise RuntimeError('No passcode entered.')
             response=request(base,'/api/cli',payload={'passcode':code}); code=None
-            session=response['session']
+            session=response.get('session')
+            if not isinstance(session, str) or not session: raise RuntimeError('The server did not return a CLI session. Check the deployed site version.')
             try:
                 kr.set_password(service,'session',session)
                 if kr.get_password(service,'session') != session: raise RuntimeError()
