@@ -75,6 +75,8 @@ export interface SessionContext {
   passType?: PassKind;
   passActive?: boolean;
   passExpiresAt?: string | null;
+  accountExpiresAt?: string | null;
+  maxSessions?: number | null;
   maxQueryLimit?: number;
   maxBatchSize?: number;
   freeApiKeySlots?: number;
@@ -253,6 +255,8 @@ function buildKeySessionContext(keyDoc: AccessKeyDoc, sessionId?: string): Sessi
     passType: keyDoc.passType || "none",
     passActive: quota.passActive,
     passExpiresAt: keyDoc.passExpiresAt ? keyDoc.passExpiresAt.toISOString() : null,
+    accountExpiresAt: keyDoc.expiresAt ? keyDoc.expiresAt.toISOString() : null,
+    maxSessions: typeof keyDoc.maxSessions === "number" ? keyDoc.maxSessions : null,
     maxQueryLimit: typeof keyDoc.maxQueryLimit === "number" ? keyDoc.maxQueryLimit : 10000,
     maxBatchSize: typeof keyDoc.maxBatchSize === "number" ? keyDoc.maxBatchSize : 25,
     freeApiKeySlots: Math.max(0, keyDoc.freeApiKeySlots ?? 0),

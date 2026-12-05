@@ -4,11 +4,22 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
+import { overview } from './help-text.js';
+import { showAccount } from './account.js';
 const attribution='https://t.me/thatonearyan';
 const [command,...args]=process.argv.slice(2);
-const help=`OXINT — account access and free lookups\n\n  oxint update         Update a global installation\n  oxint login          Create an account or sign in in your browser\n  oxint status         Show your remaining free allowance\n  oxint search <query> Search using your account allowance\n  oxint get-key        Open API-key plans and key management\n  oxint logout         Sign out and remove your saved session\n\nSet OXINT_SITE_URL to use another OXINT deployment.\nAPI keys are separate from your account passcode. ${attribution}`;
-const commandHelp={update:'oxint update — Update a globally installed CLI.',login:'oxint login — Open OXINT in a browser, then paste your account passcode visibly.',status:'oxint status — Show your account and free lookup allowance.',logout:'oxint logout — Revoke and remove the saved CLI session.',search:'oxint search <query> — Use one free lookup. No paid balance is used.', 'get-key':'oxint get-key — Open API-key plans and key management in your browser.'};
-if(!command||command==='--help'||command==='-h'||command==='help'){console.log(help);process.exit(0)}
+const help=overview;
+const commandHelp={
+ update:'oxint update — Update a global CLI installation via npm. Does not sign in or alter your session.',
+ login:'oxint login — Open the site and paste your account passcode visibly. Your session is stored in the OS credential store. Keep your screen private.',
+ status:'oxint status — Show your account name and daily allowance. Resets at midnight UTC. Use oxint account for full details.',
+ account:'oxint account [--json] — Show your plan, time pass, account wallet, quota, limits and enabled modules. JSON output contains personal data. API-key billing modes vary. Requires an updated OXINT site.',
+ search:'oxint search "person@example.org" — Search one query in smart mode, up to 100 results. Uses daily allowance only, never paid-wallet fallback. Output is JSON. Shell history may retain the query.',
+ logout:'oxint logout — Revoke this CLI session and remove its locally stored token, without deleting your account.',
+ 'get-key':'oxint get-key — Open API-key plans and management. API keys are separate and API calls may be billable.'
+};
+if(!command||command==='--help'||command==='-h'){console.log(help);process.exit(0)}
+if(command==='help'){console.log(args.length===1?(commandHelp[args[0]]||help):help);process.exit(0)}
 if(command==='--version'||command==='-v'){console.log('oxint '+JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version);process.exit(0)}
 if(args.includes('--help')||args.includes('-h')){console.log(commandHelp[command]||help);process.exit(0)}
 function site(){const raw=(process.env.OXINT_SITE_URL||'https://oxint.vercel.app').replace(/\/+$/,'');const u=new URL(raw);if(u.username||u.password||u.search||u.hash||u.pathname!=='/'||!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))))throw Error('OXINT_SITE_URL must be an HTTPS site origin (HTTP is allowed for local tests).');return u.origin}
@@ -40,7 +51,7 @@ try{
  if(command==='update'){update();process.exit(0)}
  const base=site();
  if(command==='get-key'){const url=base+'/api-access';console.log('Open API-key plans:',url);open(url);process.exit(0)}
- if(!['login','status','logout','search'].includes(command))throw Error('Unknown command. Run oxint --help.');
+ if(!['login','status','account','logout','search'].includes(command))throw Error('Unknown command. Run oxint --help.');
  const vault=await entry(base);
  if(command==='login'){
   const url=base+'/cli-login';console.log('Open this page to create an account or sign in:',url);open(url);const code=await readPasscode();if(!code)throw Error('No passcode entered.');const result=await call(base,'/api/cli',{body:{passcode:code}});
@@ -49,6 +60,7 @@ try{
  }else{
   let token;try{token=vault.getPassword()}catch{throw Error('Could not access your secure credential store.')};if(!token)throw Error('Not signed in. Run oxint login.');
   if(command==='logout'){let warning=false;try{await call(base,'/api/cli',{token,method:'DELETE'})}catch{warning=true}try{vault.deletePassword()}catch{throw Error('Could not remove the local session from your credential store.')}console.log('Local session removed.'+(warning?' Revoke the remote session from your OXINT account.':' Signed out.'))}
+  else if(command==='account'){if(args.some(a=>a!=='--json')||args.length>1)throw Error('Use oxint account or oxint account --json.');showAccount(await call(base,'/api/cli?details=1',{token}),args.includes('--json'))}
   else if(command==='status'){const d=await call(base,'/api/cli',{token});console.log(`Signed in as ${d.fullName||d.clientId}.\nFree lookups: ${d.dailyFreeRemaining} of ${d.dailyFreeEffectiveLimit} remaining. Resets at midnight UTC.`)}
   else{const query=args.join(' ').trim();if(!query)throw Error('Enter a search query. Run oxint search --help.');const d=await call(base,'/api/cli/search',{token,body:{query}});if(!Object.hasOwn(d,'oxintAttribution'))d.oxintAttribution=attribution;console.log(JSON.stringify(d,null,2));if(d.dailyFreeRemaining!=null)console.error(`Free lookups remaining today: ${d.dailyFreeRemaining} (UTC).`)}
  }

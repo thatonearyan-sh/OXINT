@@ -27,7 +27,7 @@ test('CLI update acts only on its own global npm installation', {skip:process.pl
     const globalRoot=path.join(temp,'global'); const installed=path.join(globalRoot,'@thatonearyan','oxint'); const bin=path.join(temp,'bin');
     fs.mkdirSync(installed,{recursive:true}); fs.mkdirSync(bin,{recursive:true});
     const own=path.dirname(fileURLToPath(import.meta.url));
-    for(const file of ['cli.js','package.json']) fs.copyFileSync(path.join(own,file),path.join(installed,file));
+    for(const file of ['cli.js','help-text.js','account.js','package.json']) fs.copyFileSync(path.join(own,file),path.join(installed,file));
     const log=path.join(temp,'npm-log');
     fs.writeFileSync(path.join(bin,'npm'),`#!/bin/sh\nif [ "$1" = root ]; then printf '%s\\n' "$TEST_GLOBAL_ROOT"; else printf '%s\\n' "$*" > "$TEST_NPM_LOG"; fi\n`,{mode:0o755});
     const env={...process.env,PATH:bin,TEST_GLOBAL_ROOT:globalRoot,TEST_NPM_LOG:log,OXINT_SITE_URL:'invalid'};
@@ -36,6 +36,19 @@ test('CLI update acts only on its own global npm installation', {skip:process.pl
     result=spawnSync(process.execPath,[path.join(own,'cli.js'),'update'],{env,encoding:'utf8'});
     assert.equal(result.status,1); assert.match(result.stderr,/not a global install/);
     result=spawnSync(process.execPath,[path.join(installed,'cli.js'),'--version'],{env,encoding:'utf8'});
-    assert.equal(result.status,0);assert.match(result.stdout,/oxint 1\.1\.2/);
+    assert.equal(result.status,0);assert.match(result.stdout,/oxint 1\.2\.0/);
   } finally { fs.rmSync(temp,{recursive:true,force:true}); }
+});
+
+
+test('account formatting is scoped and excludes secrets, with compatibility checks', async () => {
+  const {showAccount}=await import('./account.js'); const lines=[]; const original=console.log;
+  const fixture={accountDetailsVersion:1,fullName:'Agency Test',planName:'Agency Power',passType:'none',creditsUsd:23.45,dailyFreeRemaining:59,dailyFreeEffectiveLimit:60,dailyFreeUsed:1,activeSessions:2,apiKeysCount:1,maxSessions:4,maxQueryLimit:10000,maxBatchSize:25,freeApiKeySlots:1,allowedOffers:['email'],modules:[{id:'email',label:'Email',category:'search',secret:'DO_NOT_LEAK'}],recentOrders:[{planId:'agency_59',amountUsd:59,status:'paid',payLink:'DO_NOT_LEAK'}],session:'DO_NOT_LEAK'};
+  try {
+    console.log=(...args)=>lines.push(args.join(' '));showAccount(fixture,false);
+    assert.match(lines.join('\n'),/Agency Power/);assert.match(lines.join('\n'),/59 of 60/);assert.match(lines.join('\n'),/23.4500/);assert.doesNotMatch(lines.join('\n'),/DO_NOT_LEAK/);
+    lines.length=0;showAccount(fixture,true);let d=JSON.parse(lines.join('\n'));assert.equal(d.recentOrders[0].amountUsd,59);assert.doesNotMatch(lines.join('\n'),/DO_NOT_LEAK/);
+    assert.throws(()=>showAccount({dailyFreeRemaining:5},false),/site does not yet/);
+    lines.length=0;showAccount({...fixture,creditsUsd:0,passType:'monthly',passActive:false},false);assert.match(lines.join('\n'),/\$0\.0000/);assert.match(lines.join('\n'),/inactive\/expired/);
+  } finally {console.log=original}
 });

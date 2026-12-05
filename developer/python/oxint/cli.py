@@ -14,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from ._transport import verified_https_handler
+from ._help import OVERVIEW
 
 ATTRIBUTION = 'https://t.me/thatonearyan'
 class NoRedirect(HTTPRedirectHandler):
@@ -95,19 +96,72 @@ def update():
     print('Update complete. Run oxint --version to check the installed version.')
     return 0
 
+def _clean(value):
+    return ''.join(ch for ch in str(value) if ch.isprintable())
+
+ACCOUNT_FIELDS = ('accountDetailsVersion', 'clientId', 'fullName', 'email', 'planTier', 'planName',
+                  'passType', 'passActive', 'passExpiresAt', 'accountExpiresAt', 'creditsUsd',
+                  'dailyFreeUsed', 'dailyFreeRemaining', 'dailyFreeEffectiveLimit', 'resetTimezone',
+                  'maxSessions', 'maxQueryLimit', 'maxBatchSize', 'freeApiKeySlots', 'allowedOffers', 'modules', 'activeSessions', 'apiKeysCount', 'recentOrders')
+
+def account_details(result, as_json=False):
+    if result.get('accountDetailsVersion') != 1:
+        raise RuntimeError('This site does not yet provide full CLI account details. Ask the site operator to update it; oxint status still works.')
+    # Keep JSON export allowlisted too, even if an older or misconfigured server returns extra fields.
+    strings = {'clientId','fullName','email','planTier','planName','passType','passExpiresAt','accountExpiresAt','resetTimezone'}
+    numbers = {'creditsUsd','dailyFreeUsed','dailyFreeRemaining','dailyFreeEffectiveLimit','maxSessions','maxQueryLimit','maxBatchSize','freeApiKeySlots','activeSessions','apiKeysCount'}
+    details = {name: (result.get(name) if isinstance(result.get(name), str) else None) for name in strings}
+    details.update({name: (result.get(name) if isinstance(result.get(name),(int,float)) and not isinstance(result.get(name),bool) else None) for name in numbers})
+    details.update(accountDetailsVersion=1, passActive=result.get('passActive') is True)
+    modules = result.get('modules')
+    details['modules'] = [{k: (m.get(k) if isinstance(m.get(k), str) else None) for k in ('id','label','category')} for m in modules if isinstance(m, dict)] if isinstance(modules, list) else []
+    details['allowedOffers'] = [v for v in result.get('allowedOffers', []) if isinstance(v, str)] if isinstance(result.get('allowedOffers'), list) else []
+    orders = result.get('recentOrders')
+    details['recentOrders'] = [{k:(o.get(k) if isinstance(o.get(k),str) else None) for k in ('orderType','purchaseKind','planId','status','createdAt')} | {'amountUsd':(o.get('amountUsd') if isinstance(o.get('amountUsd'),(int,float)) and not isinstance(o.get('amountUsd'),bool) else None)} for o in orders if isinstance(o,dict)] if isinstance(orders,list) else []
+    if as_json:
+        print(json.dumps(details, indent=2, ensure_ascii=True)); return
+    def show(value): return _clean(value) if value is not None and value != '' else 'Not available'
+    def row(label, value): print(f'  {label:<22} {show(value)}')
+    print('ACCOUNT'); row('Name',details['fullName']); row('Client ID',details['clientId']); row('Email',details['email'])
+    print('\nPLAN & WALLET'); row('Plan',details['planName'])
+    pass_type = details['passType']
+    if pass_type and pass_type != 'none':
+        row('Time pass', f"{_clean(pass_type).title()} ({'active' if details['passActive'] else 'inactive/expired'})")
+        row('Pass expires',details['passExpiresAt'] or ('Never (lifetime)' if pass_type == 'lifetime' else 'Not available'))
+    else: row('Time pass','None')
+    row('Account expires',details['accountExpiresAt'] or 'Not set')
+    balance=details['creditsUsd']
+    row('Account wallet', ('Unlimited' if 'creditsUsd' in result and result['creditsUsd'] is None else 'Not available') if balance is None else f'${balance:.4f} USD')
+    print('\nDAILY ALLOWANCE'); row('Remaining',f"{show(details['dailyFreeRemaining'])} of {show(details['dailyFreeEffectiveLimit'])}")
+    row('Used today',details['dailyFreeUsed']); row('Resets','Midnight UTC')
+    print('\nACCOUNT LIMITS (website/API may differ from the CLI)')
+    row('Active sessions',details['activeSessions']); row('Session limit',details['maxSessions']); row('API keys (all statuses)',details['apiKeysCount']); row('Max results/query',details['maxQueryLimit']); row('Batch size',details['maxBatchSize']); row('Free API key slots',details['freeApiKeySlots'])
+    print('\nENABLED ACCOUNT MODULES')
+    for module in details['modules']: print('  - ' + show(module.get('label')) + ' (' + show(module.get('id')) + ')')
+    if not details['modules']: print('  None reported')
+    print('\nRECENT PURCHASES (up to 5, linked to this account)')
+    if not details['recentOrders']: print('  None reported')
+    for order in details['recentOrders']:
+        amount=order['amountUsd']
+        print('  - ' + ' | '.join(show(v) for v in (order['createdAt'],order['planId'] or order['purchaseKind'],order['status'],f'${amount:.2f} USD' if isinstance(amount,(int,float)) else None)))
+    print('\nCLI search: one query, up to 100 results, daily allowance only. API-key limits and billing modes vary; some keys share the account wallet.')
+
 def run(argv=None):
-    parser=argparse.ArgumentParser(prog='oxint',description='OXINT account access and free lookups.',epilog='API keys are separate. Get one at oxint get-key. Created by t.me/thatonearyan.')
+    parser=argparse.ArgumentParser(prog='oxint',description='OXINT account CLI. Run oxint --help for the complete guide.',epilog=OVERVIEW,formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version', action='version', version='oxint '+installed_version())
     sub=parser.add_subparsers(dest='command',required=True)
-    sub.add_parser('update',help='Update OXINT in its existing Python environment')
-    sub.add_parser('login',help='Open OXINT and sign in using your account passcode')
-    sub.add_parser('status',help='Show account and remaining free allowance')
-    sub.add_parser('logout',help='Sign out and remove the saved session')
-    sub.add_parser('get-key',help='Open API-key plans and key management')
-    search=sub.add_parser('search',help='Use a free lookup from your account allowance')
-    search.add_argument('query',help='The single search query')
+    sub.add_parser('update',help='Update the CLI', description='Update this CLI using the Python environment that installed it. Does not sign in or change your saved session.', epilog='Example: oxint update')
+    sub.add_parser('login',help='Sign in to your account',description='Open the website and paste your account passcode. It is visible in the terminal. Your CLI session is saved in your OS credential store; the passcode itself is not saved by OXINT CLI.',epilog='Example: oxint login')
+    sub.add_parser('status',help='Show your daily allowance',description='Show your account name and remaining shared daily allowance. Resets at midnight UTC.',epilog='Example: oxint status\nFor plan, wallet, limits and modules: oxint account')
+    account=sub.add_parser('account',help='Show full account details',description='Show your own account profile, plan, time pass, account wallet, daily allowance, account limits and enabled modules. No passcodes, API keys, session tokens or payment links are shown.',epilog='Examples: oxint account  |  oxint account --json\nRequires a site version supporting CLI account details. API-key limits and billing modes vary; some keys share the account wallet.')
+    account.add_argument('--json',action='store_true',help='Output allowlisted account details as JSON; keep it private')
+    sub.add_parser('logout',help='Sign out of this CLI',description='Revoke this CLI session and remove the locally saved token. Does not delete the account or sign out other sessions.',epilog='Example: oxint logout')
+    sub.add_parser('get-key',help='Open API-key plans in a browser',description='Open the API-key plans page. API keys are separate from the account passcode; API calls may incur charges.',epilog='Example: oxint get-key')
+    search=sub.add_parser('search',help='Search one query using the daily allowance',description='Search one query in smart mode (up to 100 results). Uses your shared daily allowance only, never paid wallet fallback. Results are JSON and may contain sensitive information.',epilog='Examples: oxint search "person@example.org"  |  oxint search "Example Name"\nQuote queries with spaces. Shell history may retain the query.')
+    search.add_argument('query',help='One search query (quote queries containing spaces)')
     if argv is None: argv=sys.argv[1:]
-    if not argv: parser.print_help(); return 0
+    if not argv: print(OVERVIEW); return 0
+    if argv[0] == 'help': argv = ([argv[1], '--help'] if len(argv) == 2 else ['--help'])
     args=parser.parse_args(argv)
     try:
         if args.command=='update': return update()
@@ -145,6 +199,8 @@ def run(argv=None):
         if args.command=='status':
             result=request(base,'/api/cli',token=token)
             print('Signed in as',result.get('fullName') or result.get('clientId')); print('Free lookups:',result.get('dailyFreeRemaining'),'of',result.get('dailyFreeEffectiveLimit'),'remaining. Resets at midnight UTC.'); return 0
+        if args.command=='account':
+            account_details(request(base,'/api/cli?details=1',token=token),args.json); return 0
         if args.command=='search':
             result=request(base,'/api/cli/search',token=token,payload={'query':args.query}); result.setdefault('oxintAttribution',ATTRIBUTION)
             print(json.dumps(result,indent=2,ensure_ascii=False))

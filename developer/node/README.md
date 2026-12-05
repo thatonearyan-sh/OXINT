@@ -19,3 +19,5 @@ SDK methods include account, health, usage, estimate, search, enrich and tools. 
 The login prompt displays the passcode as you paste it; keep your screen and terminal recordings private. Typing it at the prompt does not put it in shell command history.
 
 Update a globally installed CLI with `oxint update` and check its version with `oxint --version`. For an older CLI that doesn't have `update` yet, use your original installer to upgrade once.
+
+`oxint account` displays your own plan, time-pass status and expiry, account wallet, UTC allowance, account limits and enabled modules; `oxint account --json` returns private, allowlisted details as JSON. Full details require the updated site. `oxint status` remains the short summary. API-key billing modes vary; some keys share the account wallet. Run `oxint --help` for the full guide or `oxint help search` for command-specific examples. CLI searches use the daily allowance only (one query, up to 100 results); other product modules require the website or developer API. API requests can be billable, including cached results.

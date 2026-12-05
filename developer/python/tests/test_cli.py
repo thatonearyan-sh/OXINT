@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import sys
 import types
@@ -98,6 +99,39 @@ class CliTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as done: cli.run(['--version'])
         self.assertEqual(done.exception.code,0)
         self.assertEqual(output.getvalue().strip(),'oxint 1.2.3')
+
+    def test_full_account_and_json_allowlist(self):
+        fixture={'accountDetailsVersion':1,'fullName':'A\x1b[31m','clientId':'CL-123','email':'a@example.org',
+                 'planName':'Agency Power','passType':'none','passActive':False,'creditsUsd':12.5,
+                 'dailyFreeRemaining':59,'dailyFreeEffectiveLimit':60,'dailyFreeUsed':1,'maxSessions':4,
+                 'activeSessions':2,'apiKeysCount':1,'maxQueryLimit':10000,'maxBatchSize':25,'freeApiKeySlots':0,
+                 'allowedOffers':['email'], 'modules':[{'id':'email','label':'Email','category':'search','secret':'DO_NOT_LEAK'}],
+                 'recentOrders':[{'planId':'agency_59','status':'paid','amountUsd':59,'createdAt':'2026-01-01','payLink':'DO_NOT_LEAK'}],
+                 'session':'DO_NOT_LEAK','codeDigest':'DO_NOT_LEAK'}
+        text=io.StringIO()
+        with redirect_stdout(text): cli.account_details(fixture)
+        self.assertIn('Agency Power',text.getvalue());self.assertIn('59 of 60',text.getvalue());self.assertIn('$12.5000',text.getvalue());self.assertNotIn('DO_NOT_LEAK',text.getvalue());self.assertNotIn('\x1b',text.getvalue())
+        output=io.StringIO()
+        with redirect_stdout(output): cli.account_details(fixture,True)
+        data=json.loads(output.getvalue());self.assertEqual(data['planName'],'Agency Power');self.assertEqual(data['recentOrders'][0]['amountUsd'],59);self.assertNotIn('DO_NOT_LEAK',output.getvalue())
+        with self.assertRaisesRegex(RuntimeError,'site does not yet'):cli.account_details({'dailyFreeRemaining':5})
+        fixture.update(creditsUsd=0,passType='monthly',passActive=False,passExpiresAt='2026-01-01')
+        output=io.StringIO()
+        with redirect_stdout(output): cli.account_details(fixture)
+        self.assertIn('$0.0000',output.getvalue());self.assertIn('inactive/expired',output.getvalue())
+        fixture['creditsUsd']=None
+        output=io.StringIO()
+        with redirect_stdout(output): cli.account_details(fixture)
+        self.assertIn('Unlimited',output.getvalue())
+
+    def test_help_contains_modules_cost_boundaries_and_examples(self):
+        output=io.StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit): cli.run(['--help'])
+        for expected in ('oxint account --json','batch','SSL','cache hits','daily allowance'):
+            self.assertIn(expected.lower(),output.getvalue().lower())
+        output=io.StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit): cli.run(['help','search'])
+        self.assertIn('never paid wallet fallback',output.getvalue())
 
     def test_refuses_unsafe_site_or_plaintext_backend(self):
         output=io.StringIO()

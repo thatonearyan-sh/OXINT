@@ -37,3 +37,9 @@ The login prompt displays the passcode as you paste it; keep your screen and ter
 If login reports a TLS certificate problem, update the package, check your proxy or VPN, and ensure Python trusts your network's CA. Certificate verification stays enabled; do not disable it. `OXINT_SITE_URL` must match the site where the account was created. A running website does not guarantee its CLI routes are up to date.
 
 Update a globally installed CLI with `oxint update` and check its version with `oxint --version`. For an older CLI that doesn't have `update` yet, use your original installer to upgrade once.
+
+## Account details and command guide
+
+`oxint account` displays your own plan, time-pass status and expiry, account wallet, UTC daily allowance, account limits and enabled modules. `oxint account --json` returns the same allowlisted fields as JSON; treat that output as private. `oxint status` remains the short allowance summary. API-key limits and billing modes vary; some keys share the account wallet. The full account view requires the updated OXINT server; `status` remains compatible with older servers.
+
+Run `oxint --help` for the complete account-CLI guide, product overview and API boundaries, or `oxint help search` / `oxint search --help` for command-specific examples. Account CLI searches use the daily allowance only (one query, at most 100 results); they do not fall back to your wallet. Batch searches, local analyzers, enrichment and exports are available through the website or API where supported, not as account-CLI subcommands. API calls may be billable, including cached results; check the live API documentation before use. Query arguments and result files may contain personal data.
