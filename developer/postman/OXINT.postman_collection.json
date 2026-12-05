@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "OXINT API v1",
-    "description": "Live API requests. Billable endpoints may charge your key. Set a private apiKey collection variable.",
+    "description": "Live API requests. Billable endpoints may charge your key. Set a private apiKey collection variable. Created by https://t.me/thatonearyan.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

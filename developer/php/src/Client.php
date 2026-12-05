@@ -23,6 +23,7 @@ class Client {
         $data = json_decode($raw, true);
         if (!is_array($data)) throw new OxintException('Could not read an OXINT response', $status);
         if ($status < 200 || $status >= 300) throw new OxintException($data['error'] ?? 'OXINT request failed', $status, $data['code'] ?? null, $data['requestId'] ?? null);
+        if (!array_key_exists('oxintAttribution', $data)) $data['oxintAttribution'] = 'https://t.me/thatonearyan';
         return $data;
     }
     public function account(): array { return $this->request('account'); }

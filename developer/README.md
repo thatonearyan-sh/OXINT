@@ -1,5 +1,7 @@
 # OXINT developer toolkit
 
+Created by [@thatonearyan](https://t.me/thatonearyan).
+
 This toolkit talks to the real OXINT API v1. **Search, tools and enrichment can incur charges.** Do not use real personal information as test data without appropriate permission. Set your key as `OXINT_API_KEY` in your environment; do not commit it or paste it into scripts. Set `OXINT_API_BASE_URL` if your deployment uses another endpoint.
 
 ## Node.js SDK and CLI
@@ -56,3 +58,7 @@ Import `postman/OXINT.postman_collection.json`. Set `baseUrl` and `apiKey` as co
 ## Pricing and limits
 
 At the standard 1× rate, `/enrich` is $0.005 per successful unique item (including cache hits), and `/tools` is $0.002 per request, up to 20 synthetic addresses. Key-specific multipliers apply; unlimited keys are subject to their own access and limits. Failed enrich items are not charged. Full batch reservations can be needed before execution. See the API documentation for billing, idempotency and rate limits. Dataset-derived addresses are synthetic fixtures, not verified delivery addresses.
+
+## Attribution
+
+Successful Python, Node.js and PHP SDK responses include a separate top-level `oxintAttribution` field containing `https://t.me/thatonearyan`. The Node CLI prints this field too. Existing fields are not modified; if the server already supplies `oxintAttribution`, its value is preserved. This field is added by the SDKs, not by the API or Postman.

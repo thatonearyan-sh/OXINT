@@ -31,7 +31,11 @@ class Oxint:
         if idempotency_key: headers["Idempotency-Key"] = idempotency_key
         req = Request(url, data=payload, headers=headers)
         try:
-            with build_opener(_NoRedirect).open(req, timeout=self.timeout) as response: return json.loads(response.read())
+            with build_opener(_NoRedirect).open(req, timeout=self.timeout) as response:
+                result = json.loads(response.read())
+                if isinstance(result, dict):
+                    result.setdefault("oxintAttribution", "https://t.me/thatonearyan")
+                return result
         except HTTPError as exc:
             try: details = json.loads(exc.read())
             except Exception: details = {}

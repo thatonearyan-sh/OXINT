@@ -1,1 +1,1 @@
-{"name":"oxint-sdk","version":"1.0.0","type":"module","description":"OXINT API v1 client and CLI","main":"./index.js","exports":"./index.js","bin":{"oxint":"./cli.js"},"engines":{"node":">=18"},"scripts":{"test":"node --test test.mjs"}}
+{"name":"oxint-sdk","version":"1.0.0","type":"module","description":"OXINT API v1 client and CLI \u00b7 t.me/thatonearyan","main":"./index.js","exports":"./index.js","bin":{"oxint":"./cli.js"},"engines":{"node":">=18"},"scripts":{"test":"node --test test.mjs"}}

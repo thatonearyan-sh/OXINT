@@ -16,6 +16,7 @@ export class Oxint {
     catch { throw new OxintError("Could not reach OXINT"); }
     let data; try { data = await res.json(); } catch { throw new OxintError("Could not read an OXINT response", res.status); }
     if (!res.ok) throw new OxintError(data.error || "OXINT request failed", res.status, data.code, data.requestId);
+    if (data && typeof data === "object" && !Array.isArray(data) && !("oxintAttribution" in data)) data.oxintAttribution = "https://t.me/thatonearyan";
     return data;
   }
   account() { return this.request("account"); }

@@ -2,6 +2,8 @@
 
 A Python client for the OXINT API v1. Requires Python 3.9 or later.
 
+Created by [@thatonearyan](https://t.me/thatonearyan).
+
 ```sh
 pip install oxint
 ```
@@ -21,3 +23,5 @@ The default API base is `https://oxint.vercel.app/api/v1`; specify `base_url` if
 Available methods: `account`, `health`, `usage`, `estimate`, `search`, `enrich`, and `tools`. Billable calls accept an optional idempotency key. The SDK does not automatically retry. Keep your API key secret. Live search, enrichment and tool calls may incur charges; check your key's pricing and limits before sending requests. Synthetic addresses are testing fixtures, not verified delivery addresses.
 
 [OXINT API documentation](https://oxint.vercel.app/api-docs)
+
+Successful SDK responses include `oxintAttribution: "https://t.me/thatonearyan"` as a separate top-level field. Original API fields are not changed; if the API already returns that field, its value is preserved. This attribution is added by the SDK, not the API server.
