@@ -102,15 +102,15 @@ class MatrixRain:
         return ''.join(cells)+' '*(self.width%2)
 
 
-def menu_box(rain,selected):
+def menu_box(rain,selected,items=MENU):
     left=44;right=rain.width+4;inside=left+1+right
     lines=['╔'+'═'*inside+'╗']+['║'+' '*inside+'║']*6
     lines+=['╠'+'═'*inside+'╣','║'+' '*inside+'║','╠'+'═'*left+'╦'+'═'*right+'╣']
-    first=(rain.height+2-len(MENU))//2
+    first=(rain.height+2-len(items))//2
     for i in range(rain.height+2):
         menu=' '*left;index=i-first
-        if 0<=index<len(MENU):
-            key,label=MENU[index];item=f'[{key}] {label}';style='\033[7;36m' if key==selected else GREEN
+        if 0<=index<len(items):
+            key,label=items[index];item=f'[{key}] {label}';style='\033[7;36m' if key==selected else GREEN
             menu='  '+style+item+RESET+' '*(left-2-len(item))
         if i==0: panel=GREEN+'╔══ '+WHITE+'MATRIX STREAM'+GREEN+' '+'═'*(rain.width-17)+'╗'
         elif i==rain.height+1: panel=GREEN+'╚'+'═'*rain.width+'╝'
@@ -120,7 +120,7 @@ def menu_box(rain,selected):
     return ''.join(f'\033[{row};2H{CYAN}{line}{RESET}' for row,line in enumerate(lines,1))
 
 
-def select_action(previous=''):
+def select_action(previous='', items=MENU):
     """Return a selected digit, None on exit, or 'fallback' after terminal shrink."""
     import termios
     import tty
@@ -133,7 +133,7 @@ def select_action(previous=''):
                 try: old_handlers[sig]=signal.signal(sig,interrupt)
                 except (ValueError,OSError): pass
         tty.setcbreak(fd);sys.stdout.write('\033[?1049h\033[?25l');entered=True
-        start=time.monotonic();selected=previous if previous in '123456789ab' else '';size=None;redraw=True;last_header=None;next_rain=0;pending=b''
+        start=time.monotonic();selected=previous if previous in dict(items) else (items[0][0] if len(items)==1 else '');size=None;redraw=True;last_header=None;next_rain=0;pending=b''
         animated=os.environ.get('OXINT_NO_ANIMATION')!='1'
         while True:
             current=dimensions();now=time.monotonic()
@@ -145,11 +145,11 @@ def select_action(previous=''):
                     for _ in range(8): rain.advance()
                 sys.stdout.write('\033[2J\033[H');redraw=True;last_header=None;next_rain=now
             if redraw:
-                sys.stdout.write(menu_box(rain,selected))
+                sys.stdout.write(menu_box(rain,selected,items))
                 link=creator_link();column=3+max(0,(49+rain.width-len('t.me/thatonearyan'))//2)
                 sys.stdout.write(f'\033[9;{column}H\033[4;36m{link}{RESET}')
                 # Short instructions are inside the top panel, away from logo and link.
-                hint='↑/↓ or 1–9 / a / b: select   Enter: open   0: exit'
+                hint='↑/↓ or key: select   Enter: open   Q: exit'
                 sys.stdout.write(f'\033[1;4H{CYAN} {hint} {RESET}')
             frame=header_rows(now-start,49+rain.width,animated)
             if redraw or (animated and frame!=last_header):
@@ -168,8 +168,8 @@ def select_action(previous=''):
                         if pending in (b'\x1b',b'\x1b['):break
                         if pending[:3] in (b'\x1b[A',b'\x1b[B'):
                             delta=-1 if pending[2:3]==b'A' else 1;pending=pending[3:]
-                            index=next((i for i,(k,_) in enumerate(MENU) if k==selected),-1 if delta==1 else 0)
-                            selected=MENU[(index+delta)%len(MENU)][0];redraw=True;continue
+                            index=next((i for i,(k,_) in enumerate(items) if k==selected),-1 if delta==1 else 0)
+                            selected=items[(index+delta)%len(items)][0];redraw=True;continue
                         pending=pending[1:];continue
                     key=pending[:1];pending=pending[1:]
                     if key in (b'\x03',b'\x04',b'\x1a',b'q',b'Q',b'0'):return None
@@ -177,7 +177,7 @@ def select_action(previous=''):
                         if selected=='0':return None
                         if selected:
                             keep_screen=True;return selected
-                    elif b'1'<=key<=b'9' or key.lower() in (b'a',b'b'):selected=key.decode().lower();redraw=True
+                    elif key.decode(errors='ignore').lower() in dict(items):selected=key.decode().lower();redraw=True
     except (KeyboardInterrupt,EOFError):return None
     finally:
         for sig,handler in old_handlers.items():signal.signal(sig,handler)
@@ -199,16 +199,46 @@ def _safe(value, limit=100000):
     return clean(value, limit)
 
 
-def draw_panel(title, body, footer='Esc: back', *, position=None, total=None):
+def _cell_width(char):
+    import unicodedata
+    if unicodedata.combining(char) or unicodedata.category(char) in ('Mn','Me','Cf'):return 0
+    code=ord(char)
+    return 2 if unicodedata.east_asian_width(char) in ('W','F') or 0x1f300<=code<=0x1faff else 1
+
+
+def _fit_cells(value,width):
+    text=_safe(value,100000);out=[];used=0
+    for char in text:
+        w=_cell_width(char)
+        if used+w>width:break
+        out.append(char);used+=w
+    return ''.join(out)+' '*max(0,width-used)
+
+
+def _editor_lines(text,cursor,width):
+    # NUL cannot be typed; use it to locate the cursor even when the query contains '|'.
+    marked=text[:cursor]+'\0'+text[cursor:];lines=[];line='';used=0;cursorline=0
+    for char in marked:
+        if char=='\n':lines.append(line);line='';used=0;continue
+        w=1 if char=='\0' else _cell_width(char)
+        if used+w>width:lines.append(line);line='';used=0
+        if char=='\0':cursorline=len(lines);line+='|'
+        else:line+=char
+        used+=w
+    lines.append(line)
+    return lines,cursorline
+
+
+def draw_panel(title, body, footer='Esc: back', *, position=None, total=None, stream=None):
     """Paint a framed action page inside the existing alternate screen."""
     cols,rows=dimensions()
     if cols<45 or rows<16:return False
     width=cols-2;inner=width-2
-    cap=lambda value:_safe(value,100000)[:inner-2].ljust(inner-2)
+    cap=lambda value:_fit_cells(value,inner-2)
     heading=' OXINT  /  '+_safe(title,36).upper()+' '
     heading=heading[:inner]
     out=[CYAN+'╔'+heading+'═'*(inner-len(heading))+'╗'+RESET]
-    logo=header_rows(0,inner-2,False)
+    logo=header_rows(time.monotonic(),inner-2,os.environ.get('OXINT_NO_ANIMATION')!='1')
     for line in logo:out.append(CYAN+'║ '+RESET+line+CYAN+' ║'+RESET)
     label='t.me/thatonearyan';left=max(0,(inner-len(label))//2)
     # OSC 8 is only emitted in terminals known to support it.
@@ -223,7 +253,8 @@ def draw_panel(title, body, footer='Esc: back', *, position=None, total=None):
     suffix=f'  {position}/{total}' if position is not None and total else ''
     foot=' '+_safe(footer,inner)+suffix+' ';foot=foot[:inner]
     out.append(CYAN+'╚'+foot+'═'*(inner-len(foot))+'╝'+RESET)
-    sys.stdout.write(''.join(f'\033[{i+1};1H\033[2K{line}' for i,line in enumerate(out)) + f'\033[{rows};1H\033[2K');sys.stdout.flush();return True
+    output=stream or sys.stdout
+    output.write(''.join(f'\033[{i+1};1H\033[2K{line}' for i,line in enumerate(out)) + f'\033[{rows};1H\033[2K');output.flush();return True
 
 
 def _raw_session(handler):
@@ -259,6 +290,8 @@ def field(title,description,label,*,hidden=False):
             while not select.select([fd],[],[],.2)[0]:
                 columns,rows=dimensions()
                 if columns<45 or rows<16:return None
+                if os.environ.get('OXINT_NO_ANIMATION')!='1':break
+            if not select.select([fd],[],[],0)[0]:continue
             data=os.read(fd,4096)
             if not data:return None
             for byte in data:
@@ -270,12 +303,12 @@ def field(title,description,label,*,hidden=False):
     return _raw_session(interact)
 
 
-def show_output(title,text):
+def show_output(title,text,*,alternate_text=None,alternate_key=None):
     """Display a scrollable, terminal-control-safe response without re-querying."""
     import textwrap
-    raw=str(text).splitlines() or ['No output.'];offset=0
+    raw=str(text).splitlines() or ['No output.'];original=raw;alternate=str(alternate_text).splitlines() if alternate_text is not None else None;offset=0
     def interact(fd):
-        nonlocal offset
+        nonlocal offset,raw
         pending=b''
         while True:
             cols,rows=dimensions()
@@ -287,10 +320,10 @@ def show_output(title,text):
                 if len(lines)>=10000:break
             if len(raw)>5000 or len(lines)>=10000:lines=lines[:9999]+['... output truncated on screen; use the command line for full JSON.']
             height=rows-11;offset=max(0,min(offset,max(0,len(lines)-height)))
-            draw_panel(title,lines[offset:offset+height],'↑/↓: scroll   Enter / q: back',position=offset+1,total=len(lines))
+            draw_panel(title,lines[offset:offset+height],('↑/↓: scroll   '+(str(alternate_key).upper()+': switch view   ' if alternate is not None else '')+'Enter / q: back'),position=offset+1,total=len(lines))
             while not select.select([fd],[],[],.2)[0]:
                 cols2,rows2=dimensions()
-                if cols2!=cols or rows2!=rows:break
+                if cols2!=cols or rows2!=rows or os.environ.get('OXINT_NO_ANIMATION')!='1':break
             else:
                 data=os.read(fd,1024)
                 if not data:return None
@@ -306,6 +339,128 @@ def show_output(title,text):
                         return None
                     key,pending=pending[:1],pending[1:]
                     if key in (b'\r',b'\n',b'q',b'Q',b'\x03',b'\x04'):return None
+                    if alternate is not None and key.decode(errors='ignore').lower()==str(alternate_key).lower():raw=alternate if raw is original else original;offset=0;continue
                     if key==b'j':offset+=1
                     if key==b'k':offset=max(0,offset-1)
     return _raw_session(interact)
+
+
+def choose(title, options, *, description=(), searchable=False):
+    """Choose a (value, label) pair; searchable lists keep the first Any choice visible."""
+    import codecs
+    def interact(fd):
+        query=''; index=0; pending=b''; decoder=codecs.getincrementaldecoder('utf-8')('ignore')
+        while True:
+            cols, rows = dimensions()
+            if cols < 45 or rows < 16: return None
+            matches = [(v,l) for v,l in options[1:] if query.casefold() in l.casefold()] if searchable else list(options)
+            visible = [options[0]] + matches if searchable and options else matches
+            index = max(0,min(index,len(visible)-1))
+            height=max(1,rows-11-len(description)-(2 if searchable else 0))
+            start=max(0,min(index-height+1,max(0,len(visible)-height)))
+            body=list(description)
+            if searchable: body += ['Filter: '+query+'|', '']
+            for n,(value,label) in enumerate(visible[start:start+height],start):
+                body.append(('  ❯ ' if n==index else '    ')+label)
+            if not visible:body.append('  No choices available.')
+            if not draw_panel(title,body,'↑/↓ select · Enter open · Esc back',position=index+1 if visible else None,total=len(visible)): return None
+            if not select.select([fd],[],[],.1)[0]: continue
+            data=os.read(fd,4096)
+            if not data:return None
+            pending+=data
+            while pending:
+                if pending.startswith(b'\x1b'):
+                    if pending in (b'\x1b',b'\x1b['):
+                        if select.select([fd],[],[],.04)[0]:pending+=os.read(fd,4096);continue
+                        return None
+                    if pending[:3] in (b'\x1b[A',b'\x1b[B'):
+                        index=max(0,min(len(visible)-1,index+(-1 if pending[2:3]==b'A' else 1)));pending=pending[3:];continue
+                    return None
+                b,pending=pending[0],pending[1:]
+                if b in (3,4,26):return None
+                if b in (10,13):return visible[index][0] if visible else None
+                if searchable:
+                    if b in (8,127):query=query[:-1];index=0
+                    else:
+                        ch=decoder.decode(bytes([b]),final=False)
+                        if ch and ch.isprintable() and len(query)<128:query+=ch;index=0
+                elif 49 <= b <= 57 and b-49<len(visible):index=b-49
+    return _raw_session(interact)
+
+
+def query_editor(title='Lookup',description='Enter targets, one per line. Free allowance first.'):
+    """Enter submits; Ctrl-J inserts a line break. No terminal escape bytes reach the query."""
+    import codecs, termios
+    def interact(fd):
+        attrs=termios.tcgetattr(fd);attrs[0] &= ~termios.ICRNL;termios.tcsetattr(fd,termios.TCSANOW,attrs)
+        text='';cursor=0;pending=b'';decoder=codecs.getincrementaldecoder('utf-8')('ignore')
+        while True:
+            cols,rows=dimensions()
+            if cols<45 or rows<16:return None
+            width=max(10,cols-10);content_width=width-2
+            display,cursorline=_editor_lines(text,cursor,content_width)
+            height=max(1,rows-17)
+            start=max(0,cursorline-height+1)
+            body=[description, '┌'+'─'*min(width,cols-10)+'┐']
+            body += ['│ '+_fit_cells(line,content_width)+' │' for line in display[start:start+height]]
+            body += ['└'+'─'*min(width,cols-10)+'┘']
+            if not draw_panel(title,body,'Enter: lookup · Ctrl-J/Shift-Enter: newline · Esc: back'):return None
+            if not select.select([fd],[],[],.1)[0]:continue
+            data=os.read(fd,4096)
+            if not data:return None
+            pending+=data
+            while pending:
+                if pending.startswith(b'\x1b'):
+                    sequences=(b'\x1b[A',b'\x1b[B',b'\x1b[C',b'\x1b[D',b'\x1b[H',b'\x1b[F',b'\x1b[3~',b'\x1b[13;2u',b'\x1b[27;2;13~')
+                    match=next((seq for seq in sequences if pending.startswith(seq)),None)
+                    if match is None:
+                        if any(seq.startswith(pending) for seq in sequences) and select.select([fd],[],[],.05)[0]:pending+=os.read(fd,4096);continue
+                        return None
+                    pending=pending[len(match):]
+                    if match in (b'\x1b[13;2u',b'\x1b[27;2;13~'):
+                        if len(text)<2048:text=text[:cursor]+'\n'+text[cursor:];cursor+=1
+                    elif match==b'\x1b[D':cursor=max(0,cursor-1)
+                    elif match==b'\x1b[C':cursor=min(len(text),cursor+1)
+                    elif match==b'\x1b[H':cursor=text.rfind('\n',0,cursor)+1
+                    elif match==b'\x1b[F':
+                        end=text.find('\n',cursor);cursor=len(text) if end<0 else end
+                    elif match==b'\x1b[3~':text=text[:cursor]+text[cursor+1:]
+                    else:
+                        start=text.rfind('\n',0,cursor)+1;column=cursor-start
+                        if match==b'\x1b[A' and start>0:
+                            end=start-1;prev=text.rfind('\n',0,end)+1;cursor=min(prev+column,end)
+                        elif match==b'\x1b[B':
+                            end=text.find('\n',cursor)
+                            if end>=0:
+                                nxt=end+1;next_end=text.find('\n',nxt);cursor=min(nxt+column,len(text) if next_end<0 else next_end)
+                    continue
+                b,pending=pending[0],pending[1:]
+                if b in (3,4,26):return None
+                if b==13:return text if text.strip() else None
+                if b==10: ch='\n'
+                elif b in (8,127):
+                    if cursor:text=text[:cursor-1]+text[cursor:];cursor-=1
+                    continue
+                else:ch=decoder.decode(bytes([b]),final=False)
+                if ch and (ch=='\n' or ch.isprintable()) and len(text)+len(ch)<=2048:
+                    text=text[:cursor]+ch+text[cursor:];cursor+=len(ch)
+    return _raw_session(interact)
+
+
+class LoadingAnimation:
+    """Keep the workspace header alive during blocking operations."""
+    def __init__(self,title,stream):
+        self.title=title;self.stream=stream;self.event=None;self.thread=None
+    def start(self):
+        if os.environ.get('OXINT_NO_ANIMATION')=='1':return
+        import threading
+        self.event=threading.Event();event=self.event
+        def work():
+            while not event.wait(.12):
+                try:draw_panel(self.title,['Working…','Please wait.'],'Working',stream=self.stream)
+                except (OSError,ValueError):return
+        self.thread=threading.Thread(target=work,daemon=True);self.thread.start()
+    def stop(self):
+        if self.event:self.event.set()
+        if self.thread:self.thread.join(timeout=1)
+        self.event=None;self.thread=None

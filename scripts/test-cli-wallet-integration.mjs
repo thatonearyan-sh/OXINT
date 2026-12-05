@@ -12,30 +12,31 @@ try{
  const tokens=[];for(let i=0;i<4;i++){const r=await req('/api/cli',{passcode:a});assert.equal(r.status,200,JSON.stringify(r.data));tokens.push(r.data.session)}
  const other=await req('/api/cli',{passcode:b});assert.equal(other.status,200);
  let r=await req('/api/cli',undefined,tokens[0]);assert.equal(r.data.cliWalletApproved,false);assert.equal(r.data.dailyFreeRemaining,1);
- const before=performance.now();r=await req('/api/cli/lookup',{query:`wallet-free-${suffix}@example.org`},tokens[0]);const elapsed=performance.now()-before;assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.totalCostUsd,0);assert.equal(r.data.remainingCreditsUsd,5);assert.equal(r.data.dailyFreeRemaining,0);
- r=await req('/api/cli/lookup',{query:`wallet-paid-${suffix}@example.org`},tokens[1]);assert.equal(r.status,403);assert.equal(r.data.code,'CLI_WALLET_APPROVAL_REQUIRED');assert.equal((await db.collection('access_keys').findOne({_id:doc._id})).creditsUsd,5);
+ const before=performance.now();r=await req('/api/cli/lookup-v2',{query:`wallet-free-${suffix}@example.org`},tokens[0]);const elapsed=performance.now()-before;assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.totalCostUsd,0);assert.equal(r.data.remainingCreditsUsd,5);assert.equal(r.data.dailyFreeRemaining,0);
+ r=await req('/api/cli/lookup-v2',{query:`wallet-paid-${suffix}@example.org`},tokens[1]);assert.equal(r.status,403);assert.equal(r.data.code,'CLI_WALLET_APPROVAL_REQUIRED');assert.equal((await db.collection('access_keys').findOne({_id:doc._id})).creditsUsd,5);
  assert.equal((await req('/api/cli/consent',{approved:'yes'},tokens[0])).status,400);
  r=await req('/api/cli/consent',{approved:true},tokens[0]);assert.equal(r.data.cliWalletApproved,true);
  for(const token of tokens){r=await req('/api/cli',undefined,token);assert.equal(r.data.cliWalletApproved,true)}
  assert.equal((await req('/api/cli',undefined,other.data.session)).data.cliWalletApproved,false);
+ r=await req('/api/cli/lookup',{query:'legacy-lookup-fixture@example.org'},tokens[0]);assert.equal(r.data.code,'FREE_QUOTA_EXHAUSTED');
  r=await req('/api/cli/search',{query:'old-client-fixture@example.org'},tokens[0]);assert.equal(r.data.code,'FREE_QUOTA_EXHAUSTED');assert.equal((await db.collection('access_keys').findOne({_id:doc._id})).creditsUsd,5);
- r=await req('/api/cli/lookup',{query:`wallet-paid-${suffix}@example.org`},tokens[2]);assert.equal(r.status,200,JSON.stringify(r.data));assert(r.data.totalCostUsd>0);assert(Math.abs(r.data.remainingCreditsUsd-(5-r.data.totalCostUsd))<1e-6);
+ r=await req('/api/cli/lookup-v2',{query:`wallet-paid-${suffix}@example.org`},tokens[2]);assert.equal(r.status,200,JSON.stringify(r.data));assert(r.data.totalCostUsd>0);assert(Math.abs(r.data.remainingCreditsUsd-(5-r.data.totalCostUsd))<1e-6);
  let account=await db.collection('access_keys').findOne({_id:doc._id});const balance=account.creditsUsd;
- r=await req('/api/cli/lookup',{query:'failure-fixture@example.org'},tokens[2]);assert(r.status>=400);account=await db.collection('access_keys').findOne({_id:doc._id});assert(Math.abs(account.creditsUsd-balance)<1e-6);
+ r=await req('/api/cli/lookup-v2',{query:'failure-fixture@example.org'},tokens[2]);assert(r.status>=400);account=await db.collection('access_keys').findOne({_id:doc._id});assert(Math.abs(account.creditsUsd-balance)<1e-6);
  r=await req('/api/cli/tools',{action:'address',country:'IN',count:2},tokens[3]);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.results.length,2);assert.equal(r.data.chargedUsd,0);
  r=await req('/api/cli/tools',{action:'pan',pan:'ABCDE1234F'},tokens[3]);assert.equal(r.status,200,JSON.stringify(r.data));
  r=await req('/api/cli/tools',{action:'rc',rc:'XX00AA0000'},tokens[3]);assert.equal(r.status,403);
  assert.equal((await req('/api/enrich',{type:'pincode',value:'789012'},tokens[3])).status,401);
  assert.equal((await req('/api/search',{query:'restricted-fixture@example.org'},tokens[3])).status,401);
- r=await req('/api/cli/tools',{action:'enrich',type:'pincode',value:'789012'},tokens[3]);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.result.offices[0].name,'Fixture office');assert.equal(await db.collection('cache_entries').countDocuments({_id:'enrich:pincode:789012'}),0);
+ r=await req('/api/cli/tools',{action:'enrich',type:'pincode',value:'789012'},tokens[3]);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.result.offices[0].name,'Fixture office');assert.equal(r.data.chargedUsd,0);assert.equal(r.data.remainingCreditsUsd,balance);assert.equal(await db.collection('cache_entries').countDocuments({_id:'enrich:pincode:789012'}),0);
  r=await req('/api/cli/consent',{approved:false},tokens[3]);assert.equal(r.data.cliWalletApproved,false);
- r=await req('/api/cli/lookup',{query:'wallet-no-fixture@example.org'},tokens[1]);assert.equal(r.data.code,'CLI_WALLET_APPROVAL_REQUIRED');
+ r=await req('/api/cli/lookup-v2',{query:'wallet-no-fixture@example.org'},tokens[1]);assert.equal(r.data.code,'CLI_WALLET_APPROVAL_REQUIRED');
  await db.collection('access_keys').updateOne({_id:doc._id},{$set:{creditsUsd:0.000001,cliWalletApproved:true}});
- r=await req('/api/cli/lookup',{query:'wallet-insufficient@example.org'},tokens[1]);assert.equal(r.data.code,'INSUFFICIENT_CREDITS');assert(!r.data.error.includes('needs $'));
+ r=await req('/api/cli/lookup-v2',{query:'wallet-insufficient@example.org'},tokens[1]);assert.equal(r.data.code,'INSUFFICIENT_CREDITS');assert(!r.data.error.includes('needs $'));
  await db.collection('access_keys').updateOne({_id:doc._id},{$set:{creditsUsd:null,cliWalletApproved:false}});
- r=await req('/api/cli/lookup',{query:'unlimited-fixture@example.org'},tokens[1]);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.totalCostUsd,0);assert.equal(r.data.remainingCreditsUsd,null);assert.equal(r.data.results[0].billedCostUsd,0);
+ r=await req('/api/cli/lookup-v2',{query:'unlimited-fixture@example.org'},tokens[1]);assert.equal(r.status,200,JSON.stringify(r.data));assert.equal(r.data.totalCostUsd,0);assert.equal(r.data.remainingCreditsUsd,null);assert.equal(r.data.results[0].billedCostUsd,0);
  await db.collection('access_keys').updateOne({_id:doc._id},{$set:{creditsUsd:5,cliWalletApproved:false,dailyFreeUsed:0}});
- const parallel=await Promise.all([req('/api/cli/lookup',{query:'parallel-one@example.org'},tokens[0]),req('/api/cli/lookup',{query:'parallel-two@example.org'},tokens[1])]);assert.deepEqual(parallel.map(x=>x.status).sort(),[200,403]);assert.equal((await db.collection('access_keys').findOne({_id:doc._id})).creditsUsd,5);
+ const parallel=await Promise.all([req('/api/cli/lookup-v2',{query:'parallel-one@example.org'},tokens[0]),req('/api/cli/lookup-v2',{query:'parallel-two@example.org'},tokens[1])]);assert.deepEqual(parallel.map(x=>x.status).sort(),[200,403]);assert.equal((await db.collection('access_keys').findOne({_id:doc._id})).creditsUsd,5);
  await new Promise(r=>setTimeout(r,500));
  assert.equal(await db.collection('user_history').countDocuments({ownerKeyId:doc._id}),0);
  for(const coll of ['user_history','user_activity','cache_entries']){const docs=await db.collection(coll).find({}).toArray();const str=JSON.stringify(docs);assert(!str.includes(`wallet-free-${suffix}@example.org`));assert(!str.includes(`wallet-paid-${suffix}@example.org`))}

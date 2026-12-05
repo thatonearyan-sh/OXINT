@@ -57,8 +57,13 @@ def save(base, account, vault, query, result, started_at=None):
     flags=os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0)
     fd=os.open(temp,flags,0o600)
     try:
-        with os.fdopen(fd,'w',encoding='utf8') as f: json.dump(box,f,separators=(',',':'))
+        with os.fdopen(fd,'w',encoding='utf8') as f:
+            json.dump(box,f,separators=(',',':'));f.flush();os.fsync(f.fileno())
         os.replace(temp,path)
+        if os.name!='nt':
+            dir_fd=os.open(root,os.O_RDONLY|getattr(os,'O_DIRECTORY',0))
+            try:os.fsync(dir_fd)
+            finally:os.close(dir_fd)
     finally:
         try:temp.unlink()
         except FileNotFoundError:pass

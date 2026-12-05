@@ -2,7 +2,7 @@
 import {createHash,randomBytes,createCipheriv,createDecipheriv} from 'node:crypto';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
-import {mkdirSync,chmodSync,lstatSync,readdirSync,readFileSync,writeFileSync,openSync,closeSync,unlinkSync,rmdirSync,renameSync,constants} from 'node:fs';
+import {mkdirSync,chmodSync,lstatSync,readdirSync,readFileSync,writeFileSync,openSync,closeSync,fsyncSync,unlinkSync,rmdirSync,renameSync,constants} from 'node:fs';
 const wait=ms=>Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,ms);
 function location(base,account){const name=createHash('sha256').update(base+'\0'+account).digest('hex');return {name,dir:join(process.env.XDG_DATA_HOME||join(homedir(),'.local','share'),'oxint','history',name)}}
 async function key(base,account,create=false){
@@ -16,7 +16,7 @@ export async function save(base,account,query,result,startedAt=null){
  const {dir,key:k}=await key(base,account,true),nonce=randomBytes(12),cipher=createCipheriv('aes-256-gcm',k,nonce);
  const text=JSON.stringify({time:startedAt||new Date().toISOString(),query,result});const data=Buffer.concat([cipher.update(text,'utf8'),cipher.final(),cipher.getAuthTag()]);
  const box=JSON.stringify({v:1,nonce:nonce.toString('base64'),data:data.toString('base64')});const name=randomBytes(16).toString('hex'),path=join(dir,name+'.json'),temp=join(dir,'.'+name+'.tmp');
- const fd=openSync(temp,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW||0),0o600);try{try{writeFileSync(fd,box)}finally{closeSync(fd)}renameSync(temp,path)}finally{try{unlinkSync(temp)}catch(e){if(e.code!=='ENOENT')throw e}}
+ const fd=openSync(temp,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|(constants.O_NOFOLLOW||0),0o600);try{try{writeFileSync(fd,box);fsyncSync(fd)}finally{closeSync(fd)}renameSync(temp,path);if(process.platform!=='win32'){const d=openSync(dir,constants.O_RDONLY);try{fsyncSync(d)}finally{closeSync(d)}}}finally{try{unlinkSync(temp)}catch(e){if(e.code!=='ENOENT')throw e}}
 }
 export async function entries(base,account){
  const {dir,key:k}=await key(base,account);if(!k)return [];const rows=[];

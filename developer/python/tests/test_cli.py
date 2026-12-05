@@ -23,7 +23,7 @@ class CliTest(unittest.TestCase):
         def request(base,path,token=None,payload=None,method=None):
             calls.append((path,token,payload,method))
             if path=='/api/cli' and payload:return {'session':'test-session','dailyFreeRemaining':5,'dailyFreeEffectiveLimit':5}
-            if path=='/api/cli/lookup':return {'ok':True,'results':[{'username':'unchanged'}]}
+            if path=='/api/cli/lookup-v2':return {'ok':True,'results':[{'username':'unchanged'}],'cliOperationId':'a'*64+'.'+'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'}
             return {'ok':True,'fullName':'Test User','dailyFreeRemaining':4,'dailyFreeEffectiveLimit':5}
         output=io.StringIO()
         with patch.dict(sys.modules,{'keyring':fake}), patch.dict(os.environ,{'OXINT_SITE_URL':'http://127.0.0.1:3000'}),patch.object(cli,'request',side_effect=request),patch.object(cli.webbrowser,'open'),patch('builtins.input',return_value='fixture-secret-value'),redirect_stdout(output),redirect_stderr(output):
@@ -187,7 +187,7 @@ class NewFeaturesTest(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
         self.requests=[]
         self.backend=types.SimpleNamespace(get_password=lambda s,k:'session',set_password=lambda *a:None,delete_password=lambda *a:None)
-        self.fixture={'results':[{'query':'x','totalResults':1,'totalDatabases':1,'databases':[{'database':'test\x1b[31m','records':[{'password':'DO_NOT_PRINT','nested':{'token':'DO_NOT_PRINT'},'email':'test@example.org'}]}]}], 'dailyFreeRemaining':3}
+        self.fixture={'results':[{'query':'x','totalResults':1,'totalDatabases':1,'databases':[{'database':'test\x1b[31m','records':[{'password':'DO_NOT_PRINT','nested':{'token':'DO_NOT_PRINT'},'email':'test@example.org'}]}]}], 'dailyFreeRemaining':3,'cliOperationId':'a'*64+'.'+'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'}
     def run_cli(self,args,capability=True):
         def request(base,path,token=None,payload=None,method=None):
             self.requests.append((path,payload))
@@ -222,15 +222,21 @@ class NewFeaturesTest(unittest.TestCase):
         box=ws.menu_box(ws.MatrixRain(17,8),'6')
         self.assertIn('MATRIX STREAM',box);self.assertIn('[6] Help',box);self.assertIn('\x1b[7;36m[6] Help',box)
 
+    def test_wide_terminal_text_and_literal_pipe_cursor(self):
+        from oxint import _workspace as ws
+        self.assertEqual(ws._fit_cells('a界z',3),'a界')
+        lines,cursor=ws._editor_lines('a|界',2,2)
+        self.assertEqual(lines,['a|','|','界']);self.assertEqual(cursor,1)
+
     def test_json_and_summary_do_not_repeat_search(self):
-        code,out,err=self.run_cli(['search','x']);self.assertEqual(code,0);self.assertEqual(json.loads(out)['results'][0]['query'],'x');self.assertEqual(len(self.requests),1)
-        self.requests.clear();code,out,err=self.run_cli(['search','x','--hrs']);self.assertEqual(code,0);self.assertIn('test@example.org',out);self.assertNotIn('DO_NOT_PRINT',out);self.assertNotIn('\x1b',out);self.assertEqual(len(self.requests),1)
+        code,out,err=self.run_cli(['search','x']);self.assertEqual(code,0);self.assertEqual(json.loads(out)['results'][0]['query'],'x');self.assertEqual([p for p,_ in self.requests],['/api/cli/lookup-v2','/api/cli/lookup-ack'])
+        self.requests.clear();code,out,err=self.run_cli(['search','x','--hrs']);self.assertEqual(code,0);self.assertIn('test@example.org',out);self.assertNotIn('DO_NOT_PRINT',out);self.assertNotIn('\x1b',out);self.assertEqual([p for p,_ in self.requests],['/api/cli/lookup-v2','/api/cli/lookup-ack'])
     def test_limit_and_no_overwrite_are_fail_safe(self):
         from pathlib import Path
         target=Path(self.tmp.name)/'out.json';target.write_text('existing')
         code,out,err=self.run_cli(['search','x','--output',str(target)]);self.assertEqual(code,1);self.assertEqual(target.read_text(),'existing');self.assertEqual(self.requests,[])
         code,out,err=self.run_cli(['search','x','--limit','5'],False);self.assertEqual(code,1);self.assertEqual([x[0] for x in self.requests],['/api/cli'])
-        self.requests.clear();target.unlink();code,out,err=self.run_cli(['search','x','--limit','5','--output',str(target)]);self.assertEqual(code,0);self.assertEqual(self.requests[-1][1]['limit'],5);self.assertEqual(json.loads(target.read_text())['dailyFreeRemaining'],3)
+        self.requests.clear();target.unlink();code,out,err=self.run_cli(['search','x','--limit','5','--output',str(target)]);self.assertEqual(code,0);self.assertEqual(self.requests[-2][1]['limit'],5);self.assertEqual(json.loads(target.read_text())['dailyFreeRemaining'],3)
         if os.name!='nt': self.assertEqual(target.stat().st_mode & 0o777,0o600)
     def test_api_workspace_is_read_only_and_uses_separate_store(self):
         saved={}; calls=[]

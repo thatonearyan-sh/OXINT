@@ -10,6 +10,7 @@ import subprocess
 from importlib import metadata
 from pathlib import Path
 import os
+import re
 import sys
 import webbrowser
 import time
@@ -24,9 +25,10 @@ from ._update import latest_release, is_newer
 from . import _workspace
 
 ATTRIBUTION = 'https://t.me/thatonearyan'
+PANEL_RESULTS = None
 class RequestError(RuntimeError):
-    def __init__(self, message, code=None):
-        super().__init__(message); self.code=code
+    def __init__(self, message, code=None, status=None):
+        super().__init__(message); self.code=code; self.status=status
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl): return None
@@ -38,14 +40,14 @@ def site_url():
         raise ValueError('OXINT_SITE_URL must be an HTTPS site origin (HTTP is allowed for local tests).')
     return base
 
-def request(base, path, token=None, payload=None, method=None):
+def request(base, path, token=None, payload=None, method=None, timeout=65):
     data = json.dumps(payload).encode() if payload is not None else None
     headers = {'Accept':'application/json'}
     if data is not None: headers['Content-Type'] = 'application/json'
     if token: headers['Authorization'] = 'Bearer ' + token
     req = Request(base + path, data=data, headers=headers, method=method)
     try:
-        with build_opener(NoRedirect, verified_https_handler()).open(req, timeout=65) as response:
+        with build_opener(NoRedirect, verified_https_handler()).open(req, timeout=timeout) as response:
             try: result = json.loads(response.read())
             except (ValueError, UnicodeDecodeError):
                 raise RuntimeError('The server returned an invalid response. Check OXINT_SITE_URL and the deployed site version.') from None
@@ -53,13 +55,13 @@ def request(base, path, token=None, payload=None, method=None):
                 raise RuntimeError('The server returned an invalid response. Check OXINT_SITE_URL and the deployed site version.')
             return result
     except HTTPError as e:
-        if e.code==404 and path=='/api/cli/lookup': raise RequestError('The lookup endpoint is unavailable. The site may need an update; do not retry until the lookup status is known.') from None
+        if e.code==404 and path in ('/api/cli/lookup','/api/cli/lookup-v2'): raise RequestError('The lookup endpoint is unavailable. The site may need an update; do not retry until the lookup status is known.') from None
         try: result = json.loads(e.read())
         except (ValueError, UnicodeDecodeError): result = {}
         if not isinstance(result, dict): result = {}
         if 300 <= e.code < 400:
             raise RuntimeError('The site redirected the request. Check OXINT_SITE_URL; credentials were not forwarded.') from None
-        raise RequestError(result.get('error') or f'OXINT returned HTTP {e.code}. Check the deployed site and URL.',result.get('code')) from None
+        raise RequestError(result.get('error') or f'OXINT returned HTTP {e.code}. Check the deployed site and URL.',result.get('code'),e.code) from None
     except URLError as e:
         reason = e.reason
         if isinstance(reason, ssl.SSLCertVerificationError):
@@ -274,76 +276,172 @@ def _session():
 def menu_history(panel=True):
     try:
         from . import _history
-        base,vault,token=_session()
-        service='oxint-cli:'+base
+        base,vault,token=_session();service='oxint-cli:'+base
         account=vault.get_password(service,history_identity_key(token))
         if not account:
             info=request(base,'/api/cli',token=token);account=info.get('cliHistoryAccount')
             if isinstance(account,str) and account:vault.set_password(service,history_identity_key(token),account)
         if not isinstance(account,str) or not account:raise RuntimeError('The site must be updated to use local history.')
-        page=0;filter_text=''
         while True:
-            all_rows=_history.entries(base,account,vault)
-            rows=[row for row in all_rows if filter_text.casefold() in str(row.get('query','')).casefold()]
-            page=max(0,min(page,max(0,(len(rows)-1)//5)));subset=rows[page*5:page*5+5]
-            desc=['Local encrypted history • newest first']
-            for i,row in enumerate(subset,1):desc.append(f"{i}. {clean(row.get('time',''),40)}  {clean(row.get('query',''),70)}")
-            if not subset:desc.append('No saved lookups on this device.')
-            desc.append(f'Page {page+1} of {max(1,(len(rows)+4)//5)} | n/p: page | d1–d5: delete')
-            ans=_menu_field('History',desc,'1–5: open   f: filter   c: clear   0: back',panel)
-            if ans is None or ans.strip().lower() in ('','0','q'):return
-            a=ans.strip().lower()
-            if a=='n':page+=1;continue
-            if a=='p':page-=1;continue
-            if a=='f':
-                value=_menu_field('Filter history',['Enter text, or leave blank to show all.'],'Filter',panel)
-                if value is not None:filter_text=value;page=0
-                continue
-            if a=='c':
-                yes=_menu_field('Clear history',['Delete all saved lookups for this account on this device?'],'Confirm [y/N]',panel)
+            rows=_history.entries(base,account,vault)
+            options=[('clear','Clear local history')]+[(str(i),clean(str(row.get('time','')),40)+'  '+clean(str(row.get('query','')),90)+'  '+('unknown' if row.get('result',{}).get('status')=='failed_or_unknown' else 'saved')) for i,row in enumerate(rows)]
+            choice=_choose_menu('History',options,panel=panel,description=('Encrypted on this device. Opening does not run a lookup.',),searchable=True)
+            if choice is None:return
+            if choice=='clear':
+                if not rows:_menu_output('History','No saved lookups on this device.',panel);continue
+                yes=_menu_field('Clear history',['Delete all saved lookups for this account on this device?','Other devices and website history are not affected.'],'Confirm [y/N]',panel)
                 if yes and yes.strip().lower() in ('y','yes'):
-                    for row in all_rows:_history.delete(base,account,row['_file'])
+                    for row in rows:_history.delete(base,account,row['_file'])
                 continue
-            if a.startswith('d') and a[1:].isdigit():
-                i=int(a[1:])-1
-                if 0<=i<len(subset):_history.delete(base,account,subset[i]['_file'])
-                continue
-            if a.isdigit() and 1<=int(a)<=len(subset):
-                row=subset[int(a)-1];_menu_output('Saved lookup','Query: '+str(row.get('query',''))+'\nTime (UTC): '+str(row.get('time',''))+'\n\n'+json.dumps(row.get('result'),indent=2,ensure_ascii=False),panel)
+            row=rows[int(choice)]
+            while True:
+                action=_choose_menu('Saved lookup',[('open','Open saved result'),('delete','Delete this entry')],panel=panel,description=('Query: '+clean(str(row.get('query','')),80),'Time (UTC): '+clean(str(row.get('time','')),40)))
+                if action is None:break
+                if action=='open':_menu_output('Saved lookup','Opened locally — no new lookup was run.\nQuery: '+str(row.get('query',''))+'\nTime (UTC): '+str(row.get('time',''))+'\n\n'+json.dumps(row.get('result'),indent=2,ensure_ascii=False),panel)
+                elif action=='delete':
+                    yes=_menu_field('Delete history',['Delete this saved lookup from this device?'],'Confirm [y/N]',panel)
+                    if yes and yes.strip().lower() in ('y','yes'):_history.delete(base,account,row['_file']);break
     except Exception as e:_menu_output('History','OXINT: '+clean(str(e),500),panel)
 
+
+def _choose_menu(title, options, *, panel, description=(), searchable=False):
+    if panel:return _workspace.choose(title,options,description=description,searchable=searchable)
+    query='';page=0;page_size=20
+    while True:
+        rows=([options[0]]+[item for item in options[1:] if query.casefold() in item[1].casefold()]) if searchable and options else list(options)
+        pages=max(1,(len(rows)+page_size-1)//page_size);page=max(0,min(page,pages-1));start=page*page_size;shown=rows[start:start+page_size]
+        print('\n  '+title)
+        for line in description:print('  '+str(line))
+        if searchable:print('  Filter: '+(query or '(none)'))
+        for i,(_,label) in enumerate(shown,1):print(f'  {i}. {label}')
+        if not shown:print('  No choices available.')
+        try:answer=input(f'  Page {page+1}/{pages} · number, n/p'+(', f text' if searchable else '')+', 0 back: ').strip()
+        except (EOFError,KeyboardInterrupt):return None
+        if not answer or answer=='0':return None
+        if answer.lower()=='n':page+=1;continue
+        if answer.lower()=='p':page-=1;continue
+        if searchable and (answer.lower()=='f' or answer.lower().startswith('f ')):
+            query=answer[1:].strip();page=0;continue
+        if answer.isdigit():
+            i=int(answer)-1
+            if 0<=i<len(shown):return shown[i][0]
+        print('  Choose a displayed option.')
+
+
+def _display_format(panel):
+    from . import _preferences
+    saved=_preferences.get_format()
+    if saved:return saved
+    choice=_choose_menu('Output format',[('json','Full JSON'),('hrs','Human-readable summary')],panel=panel,description=('Choose an output view.',))
+    if choice is None:return None
+    save=_choose_menu('Remember output format',[('no','Just this time'),('yes','Save as default')],panel=panel,description=('Change this later in Settings.',))
+    if save is None:return None
+    if save=='yes':_preferences.set_format(choice)
+    return choice
+
+
 def menu_tools(panel=True):
+    import random
     options=[('address','Address generator'),('pan','PAN analyzer'),('gstin','GSTIN analyzer'),('upi','UPI analyzer'),('rc','Vehicle RC analyzer'),('phone','Phone analyzer'),('ip','IP lookup'),('domain','Domain lookup'),('ssl','SSL lookup'),('ifsc','IFSC lookup'),('pincode','Pincode lookup')]
     try:
-        answer=_menu_field('Tools',['1 Address    2 PAN     3 GSTIN    4 UPI','5 Vehicle RC 6 Phone   7 IP       8 Domain','9 SSL        a IFSC    b Pincode','Account tool access depends on your plan.'],'Choose tool (0 to go back)',panel)
-        if answer is None:return
-        keys='123456789ab';a=answer.strip().lower()
-        if a not in keys or not a:return
-        action,label=options[keys.index(a)];body={}
+        action=_choose_menu('Tools',options,panel=panel,description=('Tool access depends on your plan.',))
+        if action is None:return
+        label=dict(options)[action]
         if action=='address':
-            country=_menu_field(label,['Synthetic fixtures; not verified delivery addresses.','Countries: IN US UK DE CA AU AE'],'Country code [IN]',panel)
-            if country is None:return
-            state=_menu_field(label,['Optional: leave blank for any state.'],'State',panel)
-            if state is None:return
-            city=_menu_field(label,['Optional: leave blank for any city.'],'City',panel)
-            if city is None:return
-            count=_menu_field(label,['Choose 1–20 addresses.'],'Count [3]',panel)
+            base,_,token=_session()
+            catalog=request(base,'/api/cli/locations',token=token).get('countries')
+            if not isinstance(catalog,list) or not catalog:raise RuntimeError('The site needs the location catalog update.')
+            choice=_choose_menu('Address / Country',[('', 'Any country')]+[(str(i),c['name']) for i,c in enumerate(catalog)],panel=panel,description=('Synthetic fixtures; not delivery addresses.',),searchable=True)
+            if choice is None:return
+            countries=catalog if choice=='' else [catalog[int(choice)]]
+            states=[(c,s) for c in countries for s in c['states']]
+            choice=_choose_menu('Address / State',[('', 'Any state or region')]+[(str(i),s['name']+' · '+c['name']) for i,(c,s) in enumerate(states)],panel=panel,searchable=True)
+            if choice is None:return
+            if choice!='':countries=[states[int(choice)][0]];states=[states[int(choice)]]
+            cities=[(c,s,city) for c,s in states for city in s['cities']]
+            choice=_choose_menu('Address / City',[('', 'Any city')]+[(str(i),city+' · '+s['name']+' · '+c['name']) for i,(c,s,city) in enumerate(cities)],panel=panel,searchable=True)
+            if choice is None:return
+            city=None;state=None
+            if choice!='':country,state,city=cities[int(choice)]
+            else:
+                country=random.choice(countries)
+                if len(states)==1:state=states[0][1]
+            count=_choose_menu('Address / Quantity',[('3','3 addresses (default)'),('1','1 address'),('5','5 addresses'),('10','10 addresses'),('custom','Custom (1–20)')],panel=panel)
             if count is None:return
-            body={'action':'address','country':country.strip() or 'IN','count':int(count.strip() or '3')}
-            if state.strip():body['state']=state.strip()
-            if city.strip():body['city']=city.strip()
+            if count=='custom':
+                count=_menu_field(label,['Choose a whole number from 1 to 20.'],'Count',panel)
+                if count is None:return
+            if not str(count).isdigit() or not 1<=int(count)<=20:raise RuntimeError('Count must be a whole number from 1 to 20.')
+            fmt=_display_format(panel)
+            if fmt is None:return
+            body={'action':'address','country':country['code'],'count':int(count)}
+            if state:body['state']=state['name']
+            if city:body['city']=city
+            review=_choose_menu('Address / Review',[('generate','Generate addresses'),('change','Change selections')],panel=panel,description=('Country: '+country['name'],'State: '+(state['name'] if state else 'Any'),'City: '+(city or 'Any'),'Quantity: '+str(count),'Synthetic fixtures; not delivery addresses.'))
+            if review is None:return
+            if review=='change':return menu_tools(panel)
         else:
-            value=_menu_field(label,['Enter one value to run this tool.'],'Value',panel)
+            hints={'pan':'PAN format, for example ABCDE1234F.','gstin':'Enter a 15-character GSTIN.','upi':'Enter a UPI ID, for example name@bank.','rc':'Enter a vehicle registration number.','phone':'Enter an Indian mobile number.','ip':'Enter a public IPv4 or IPv6 address.','domain':'Enter a public domain, for example example.org.','ssl':'Enter a public domain without a URL or path.','ifsc':'Enter an 11-character IFSC.','pincode':'Enter a six-digit Indian pincode.'}
+            analyzers=('pan','gstin','upi','rc','phone')
+            value=_workspace.query_editor(label,hints[action]+' One per line, up to 50.') if panel and action in analyzers else _menu_field(label,[hints[action]],'Value',panel)
             if value is None or not value.strip():return
-            body={'action':'enrich','type':action,'value':value.strip()} if action in ('ip','domain','ssl','ifsc','pincode') else {'action':action,action:value.strip()}
-        base,_,token=_session()
+            values=[v.strip() for v in value.splitlines() if v.strip()]
+            if len(values)>50:raise RuntimeError('At most 50 values are supported; no tool was run.')
+            body={'action':'enrich','type':action,'value':value.strip()} if action in ('ip','domain','ssl','ifsc','pincode') else {'action':action,action:values[0] if len(values)==1 else values}
+            fmt=_display_format(panel)
+            if fmt is None:return
+            base,_,token=_session()
         if panel:_workspace.draw_panel(label,['Working…','Please wait.'],'Working')
         result=request(base,'/api/cli/tools',token=token,payload=body)
-        _menu_output(label,json.dumps(result,indent=2,ensure_ascii=False),panel)
+        if fmt=='json':text=json.dumps(result,indent=2,ensure_ascii=False)
+        else:
+            def lines(obj,level=0):
+                if isinstance(obj,dict):
+                    for k,v in obj.items():
+                        if isinstance(v,(dict,list)):yield '  '*level+str(k)+':';yield from lines(v,level+1)
+                        else:yield '  '*level+str(k)+': '+str(v)
+                elif isinstance(obj,list):
+                    for i,v in enumerate(obj,1):yield '  '*level+'#'+str(i);yield from lines(v,level+1)
+                else:yield '  '*level+str(obj)
+            text='\n'.join(lines(result))
+        if action=='address':text='Synthetic fixtures; not verified delivery addresses.\n\n'+text
+        _menu_output(label,text,panel)
     except Exception as e:_menu_output('Tools','OXINT: '+clean(str(e),500),panel)
 
+def menu_settings(panel=True):
+    from . import _preferences
+    while True:
+        choice=_choose_menu('Settings', [('2','Account'),('3','Usage & wallet'),('4','API workspace'),('5','Diagnostics'),('6','Help'),('7','Update'),('w','Revoke wallet approval'),('f','Default output format')],panel=panel)
+        if choice is None:return
+        if choice=='f':
+            value=_choose_menu('Default output format',[('ask','Ask each time'),('json','Full JSON'),('hrs','Human-readable summary')],panel=panel,description=('Current: '+str(_preferences.get_format() or 'Ask each time'),))
+            if value is not None:_preferences.set_format(None if value=='ask' else value)
+        elif choice=='w':
+            confirm=_menu_field('Wallet approval',['Disable automatic CLI wallet use for this account on all devices?'],'Confirm [y/N]',panel)
+            if confirm and confirm.strip().lower() in ('y','yes'):
+                try:
+                    base,_,token=_session();request(base,'/api/cli/consent',token=token,payload={'approved':False});_menu_output('Wallet approval','Automatic wallet use disabled.',panel)
+                except Exception as e:_menu_output('Wallet approval','OXINT: '+clean(str(e),500),panel)
+        elif panel:workspace_action(choice)
+        elif choice=='4':
+            action=_choose_menu('API workspace',[('login','Connect API key'),('status','API account'),('health','API health'),('usage','API usage'),('estimate','Free estimate'),('get-key','Key plans'),('logout','Disconnect local API key')],panel=False)
+            if action:
+                args=['get-key'] if action=='get-key' else ['api',action]
+                if action=='estimate':
+                    value=_menu_field('API estimate',['Free estimate only.'],'Query',False)
+                    if not value:continue
+                    args.append(value)
+                try:run(args)
+                except SystemExit:pass
+        else:
+            try:run(list({'2':('account',),'3':('status',),'4':('api',),'5':('doctor',),'6':('help',),'7':('update',)}[choice]))
+            except SystemExit:pass
+
+
 def workspace_action(choice):
+    global PANEL_RESULTS
     """Run an action without leaving the full-screen workspace."""
+    if choice=='s':return menu_settings(True)
     if choice=='a':return menu_tools(True)
     if choice=='b':return menu_history(True)
     import io
@@ -351,24 +449,37 @@ def workspace_action(choice):
     from unittest.mock import patch
     args={'2':['account'],'3':['status'],'5':['doctor'],'6':['help'],'7':['update'],'8':['logout'],'9':['login']}.get(choice)
     title={'1':'Lookup','2':'Account','3':'Daily free usage','4':'API workspace','5':'Diagnostics','6':'Help','7':'Update','8':'Log out','9':'Sign in'}[choice]
-    secret=None;patches=[]
+    secret=None;patches=[];queries=None;terminal_out=sys.stdout;loader=None
     if choice=='1':
-        query=_workspace.field(title,['Enter an email, phone number, name or other target.','Free allowance first; approved wallet use follows.'],'Lookup query')
+        query=_workspace.query_editor()
         if query is None or not query.strip():return
-        answer=_workspace.field('Lookup format',['Choose how to display this one search.','JSON is complete; HRS is a redacted preview.'],'[J] JSON (default)   /   [H] human summary')
-        if answer is None:return
-        if answer.strip().lower() not in ('','j','json','h','hrs'):
-            _workspace.show_output(title,'Choose J for JSON or H for a human summary. No search was sent.');return
-        args=['search',query.strip()]+(['--hrs'] if answer.strip().lower() in ('h','hrs') else [])
+        queries=list(dict.fromkeys(line.strip() for line in query.splitlines() if line.strip()))
+        if len(queries)>25:
+            _workspace.show_output(title,'A maximum of 25 targets is supported. No lookup was sent.');return
+        if len(queries)>1:
+            try:
+                base,_,token=_session();info=request(base,'/api/cli',token=token)
+                cap=info.get('maxBatchSize');cap=cap if isinstance(cap,int) and not isinstance(cap,bool) and cap>=0 else 25
+                if len(queries)>cap:
+                    _workspace.show_output(title,f'Your plan allows {cap} targets per batch. No lookup was sent.');return
+            except Exception as e:
+                _workspace.show_output(title,'Could not check the plan batch limit; no lookup was sent. '+clean(str(e),300));return
+        fmt=_display_format(True)
+        if fmt is None:return
+        args=['search',queries[0]]+(['--hrs'] if fmt=='hrs' else [])
         terminal_out=sys.stdout
         def approve_prompt(_message):
-            with redirect_stdout(terminal_out):
-                return _workspace.field('Wallet approval',['Free allowance is exhausted. Future CLI lookups may','charge this account wallet on all signed-in devices.'], 'Approve automatic wallet use? [y/N]') or ''
+            if loader:loader.stop()
+            try:
+                with redirect_stdout(terminal_out):
+                    return _workspace.field('Wallet approval',['Free allowance is exhausted. Future CLI lookups may','charge this account wallet on all signed-in devices.'], 'Approve automatic wallet use? [y/N]') or ''
+            finally:
+                if loader:loader.start()
         patches.append(patch('builtins.input',side_effect=approve_prompt))
     elif choice=='4':
-        answer=_workspace.field(title,['1  Connect API key     2  API account','3  API health          4  Usage','5  Free estimate       6  Key plans','0  Back'], 'Choose 0–6')
-        if answer is None or answer.strip() in ('','0'):return
-        action=answer.strip();mapping={'1':['api','login'],'2':['api','status'],'3':['api','health'],'4':['api','usage'],'6':['get-key']}
+        action=_workspace.choose(title,[('1','Connect API key'),('2','API account'),('3','API health'),('4','API usage'),('5','Free estimate'),('6','Key plans'),('7','Disconnect local API key')])
+        if action is None:return
+        mapping={'1':['api','login'],'2':['api','status'],'3':['api','health'],'4':['api','usage'],'6':['get-key'],'7':['api','logout']}
         if action=='5':
             query=_workspace.field('API estimate',['Free estimate only; it does not run a paid search.'],'Search query')
             if query is None or not query.strip():return
@@ -392,22 +503,44 @@ def workspace_action(choice):
         answer=_workspace.field(title,['This will '+action+'.'], 'Are you sure? [y/N]' if choice=='8' else 'Type YES to continue')
         if answer is None or answer.strip().lower() not in (('y','yes') if choice=='8' else ('yes',)):return
     _workspace.draw_panel(title,['Working…','Please wait.'], 'Working')
-    out=io.StringIO();err=io.StringIO()
+    loader=_workspace.LoadingAnimation(title,terminal_out);loader.start()
+    out=io.StringIO();err=io.StringIO();PANEL_RESULTS=[] if choice=='1' else None
     from contextlib import ExitStack
     try:
         with ExitStack() as stack:
             for p in patches:stack.enter_context(p)
             with redirect_stdout(out),redirect_stderr(err):
-                try: rc=run(args,panel=True)
+                try:
+                    if queries and len(queries)>1:
+                        rc=0
+                        for i,target in enumerate(queries,1):
+                            print(f'\n--- Lookup {i} of {len(queries)} ---')
+                            rc=run(['search',target]+(['--hrs'] if fmt=='hrs' else []),panel=True)
+                            if rc:
+                                print(f'Stopped after {i} of {len(queries)} targets. Later targets were not sent.')
+                                break
+                    else:rc=run(args,panel=True)
                 except SystemExit as e:rc=e.code or 0
+        loader.stop()
         text=out.getvalue()+('\n'+err.getvalue() if err.getvalue() else '')
         if secret:text=text.replace(secret.strip(),'[redacted]')
         if not text.strip():text='Done.' if rc==0 else 'The operation could not be completed.'
-        _workspace.show_output(title,text)
+        alternate=None;alternate_key=None
+        if choice=='1' and PANEL_RESULTS:
+            if fmt=='hrs':
+                alternate='\n\n'.join('Lookup '+str(i)+' of '+str(len(PANEL_RESULTS))+'\n'+json.dumps(item,indent=2,ensure_ascii=False) for i,item in enumerate(PANEL_RESULTS,1));alternate_key='j'
+            else:
+                alternate='\n\n'.join('Lookup '+str(i)+' of '+str(len(PANEL_RESULTS))+'\n'+render_search(item)+'\nCharge: '+str(item.get('totalCostUsd','unavailable'))+' USD | Balance: '+str(item.get('remainingCreditsUsd','unavailable')) for i,item in enumerate(PANEL_RESULTS,1));alternate_key='h'
+            if err.getvalue():alternate+='\n\n'+err.getvalue()
+        _workspace.show_output(title,text,alternate_text=alternate,alternate_key=alternate_key)
     except (RuntimeError,ValueError,OSError) as exc:
+        loader.stop()
         message=str(exc)
         if secret:message=message.replace(secret.strip(),'[redacted]')
         _workspace.show_output(title,'OXINT: '+message)
+    finally:
+        if loader:loader.stop()
+        PANEL_RESULTS=None
 
 
 def interactive_home():
@@ -416,12 +549,27 @@ def interactive_home():
         try: show_title()
         except KeyboardInterrupt: print('\n  Goodbye.'); return 0
         print(paint('  ACCOUNT  /  FIELD TERMINAL','2')); print('  Created by '+creator_link()+'\n')
-    if offer_update(): return 1
     choices={'1':('search',), '2':('account',), '3':('status',), '4':('api',), '5':('doctor',), '6':('help',), '7':('update',), '8':('logout',), '9':('login',)}
-    show_menu=True; previous=''
+    show_menu=True; previous=''; checked_token=None; invalid_token=None; update_checked=False
     while True:
+        try:
+            base=site_url();vault=store();saved_token=vault.get_password('oxint-cli:'+base,'session')
+            if saved_token and saved_token!=checked_token:
+                try:request(base,'/api/cli',token=saved_token,timeout=5);invalid_token=None
+                except RequestError as err:
+                    if err.status==401:invalid_token=saved_token
+                except RuntimeError:pass # Offline does not invalidate a saved session.
+                checked_token=saved_token
+            signed_in=bool(saved_token and saved_token!=invalid_token)
+        except Exception as exc:
+            print('OXINT: '+clean(str(exc),500));return 1
+        if signed_in and not update_checked:
+            update_checked=True
+            if offer_update():return 1
+        items=(('1','Lookup'),('a','Tools'),('b','History'),('s','Settings'),('8','Log out')) if signed_in else (('9','Sign in'),)
         if fullscreen:
-            choice=_workspace.select_action(previous)
+            choice=_workspace.select_action(previous,items)
+
             if choice is None: print('  Goodbye.'); return 0
             if choice=='fallback':
                 fullscreen=False;show_menu=True;print('  Terminal too small for the animated workspace; using the compact menu.');continue
@@ -443,23 +591,16 @@ def interactive_home():
             continue
         else:
             if show_menu:
-                if shutil.get_terminal_size((80,24)).columns < 50:
-                    print('  YOUR WORKSPACE')
-                    for key,label in _workspace.MENU: print(f'  [{key}] {label}')
-                else:
-                    print(paint('  ┌─ YOUR WORKSPACE ─────────────────────────┐','36'))
-                    print('  │  1  Lookup              2  Account       │')
-                    print('  │  3  Usage & wallet      4  API workspace │')
-                    print('  │  5  Diagnostics         6  Help          │')
-                    print('  │  7  Update              8  Log out       │')
-                    print('  │  9  Sign in             0  Exit          │')
-                    print('  │  a  Tools               b  History       │')
-                    print(paint('  └──────────────────────────────────────────┘','36'))
+                print('  YOUR WORKSPACE')
+                for key,label in items:print(f'  [{key}] {label}')
+                print('  [q] Exit')
                 show_menu=False
             try: choice=input('  Choose 0–9: ').strip().lower()
             except (EOFError,KeyboardInterrupt): print('\n  Goodbye.'); return 0
             if not choice: continue
             if choice in ('0','q','quit','exit'): print('  Goodbye.'); return 0
+            if choice not in dict(items): print('  Choose an available option.'); continue
+            if choice=='s':menu_settings(False);show_menu=True;continue
             if choice=='a':menu_tools(False);show_menu=True;continue
             if choice=='b':menu_history(False);show_menu=True;continue
             if choice not in choices: print('  Choose 0–9, a (tools), or b (history).'); continue
@@ -478,13 +619,12 @@ def interactive_home():
             else: args=mapping.get(action)
             if not args: print('  Choose an available option.\n'); continue
         if choice=='1':
-            try:
-                query=input('  Search query (blank to cancel): ').strip()
-                if not query: continue
-                answer=input('  Output: [J]SON or [H]uman-readable summary? ').strip().lower()
-            except (EOFError,KeyboardInterrupt): print('\n  Cancelled.'); continue
-            if answer not in ('','j','json','h','hrs'): print('  Choose J or H.\n'); continue
-            args += [query] + (['--hrs'] if answer in ('h','hrs') else [])
+            try:query=input('  Lookup query (blank to cancel): ').strip()
+            except (EOFError,KeyboardInterrupt):continue
+            if not query:continue
+            fmt=_display_format(False)
+            if fmt is None:continue
+            args += [query]+(['--hrs'] if fmt=='hrs' else [])
         if choice=='8':
             try: confirm=input('  Are you sure you want to log out? [y/N] ').strip().lower()
             except (EOFError,KeyboardInterrupt):continue
@@ -607,7 +747,7 @@ def run(argv=None, *, panel=False):
                 if args.limit is not None: payload['limit']=args.limit
                 try:
                     attempted=True
-                    result=request(base,'/api/cli/lookup',token=token,payload=payload)
+                    result=request(base,'/api/cli/lookup-v2',token=token,payload=payload)
                 except RequestError as e:
                     if e.code!='CLI_WALLET_APPROVAL_REQUIRED': raise
                     attempted=False
@@ -617,15 +757,21 @@ def run(argv=None, *, panel=False):
                     if answer not in ('y','yes'): raise RuntimeError('Wallet use not approved; lookup was not sent.') from None
                     request(base,'/api/cli/consent',token=token,payload={'approved':True})
                     attempted=True
-                    result=request(base,'/api/cli/lookup',token=token,payload=payload)
+                    result=request(base,'/api/cli/lookup-v2',token=token,payload=payload)
+                operation_id=result.get('cliOperationId')
+                if not isinstance(operation_id,str) or not re.fullmatch(r'[a-f0-9]{64}\.[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}',operation_id):
+                    raise RuntimeError('Lookup receipt was incomplete; its outcome is unknown. Do not repeat it until checked.')
                 completed=True
+                history_saved=False
                 result.setdefault('oxintAttribution',ATTRIBUTION)
+                if panel and PANEL_RESULTS is not None:PANEL_RESULTS.append(result.copy())
                 account=result.get('cliHistoryAccount')
                 if isinstance(account,str) and account:
                     try:
                         kr.set_password(service,history_identity_key(token),account)
                         from . import _history
                         _history.save(base,account,kr,query,result,started_at)
+                        history_saved=True
                     except Exception: print('Warning: could not save this lookup to encrypted local history.',file=sys.stderr)
                 else: print('Warning: this site does not support local lookup history yet.',file=sys.stderr)
                 json_text=json.dumps(result,indent=2,ensure_ascii=False)
@@ -635,8 +781,14 @@ def run(argv=None, *, panel=False):
                 print(render_search(result) if args.hrs else json_text)
                 if isinstance(result.get('totalCostUsd'),(int,float)):
                     balance=result.get('remainingCreditsUsd','unknown'); balance='Unlimited' if balance is None else ('$%.4f' % balance if isinstance(balance,(int,float)) else 'Not available')
-                    print('Charged: $%.6f  |  USD balance: %s' % (result['totalCostUsd'],balance),file=sys.stderr)
+                    print(('Originally charged' if result.get('cliReplayed') else 'Charged')+': $%.6f  |  USD balance: %s' % (result['totalCostUsd'],balance),file=sys.stderr)
                 if not args.hrs and result.get('dailyFreeRemaining') is not None: print('Daily free searches remaining:', result['dailyFreeRemaining'], '(resets midnight UTC)', file=sys.stderr)
+                if result.get('cliReplayed'):print('Recovered the previous lookup; no new lookup was charged.',file=sys.stderr)
+                if not panel:sys.stdout.flush();sys.stderr.flush()
+                try:
+                    if history_saved or not panel:request(base,'/api/cli/lookup-ack',token=token,payload={'operationId':operation_id})
+                    else:print('Lookup receipt retained for safe recovery; local history could not be saved.',file=sys.stderr)
+                except Exception:print('Warning: lookup receipt acknowledgement failed; a repeat may recover this result instead of starting a new lookup.',file=sys.stderr)
                 return 0
             except Exception as search_error:
                 if attempted and not completed:
@@ -654,6 +806,8 @@ def run(argv=None, *, panel=False):
                         current=os.lstat(args.output)
                         if current.st_ino==st.st_ino and current.st_dev==st.st_dev: os.unlink(args.output)
                     except OSError: pass
+                if attempted and not completed and not isinstance(search_error,RequestError):
+                    raise RuntimeError('Lookup outcome is unknown. Do not run a new lookup until the previous one is checked; repeating the same target can recover a completed result.') from None
                 raise
     except (RuntimeError, ValueError, OSError) as e:
         print('OXINT:',clean(str(e),1000) if not isinstance(e,OSError) else 'Could not write the output file.',file=sys.stderr); return 1

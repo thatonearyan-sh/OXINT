@@ -11,6 +11,7 @@ export function hasMongoDb(): boolean {
 
 async function ensureIndexes(db: Db): Promise<void> {
   await Promise.all([
+    db.collection("cli_lookup_receipts").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection("api_idempotency").createIndex({ apiKeyId: 1, endpoint: 1, keyDigest: 1 }, { unique: true }),
     db.collection("api_idempotency").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     db.collection("api_idempotency").createIndex({ state: 1, leaseUntil: 1 }),

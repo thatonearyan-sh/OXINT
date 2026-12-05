@@ -12,3 +12,8 @@ next-env.d.ts
 *.log
 .DS_Store
 coverage
+
+# Python bytecode and package-build metadata
+__pycache__/
+*.py[cod]
+*.egg-info/

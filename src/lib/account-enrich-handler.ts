@@ -122,6 +122,7 @@ export async function executeAccountEnrichment(req: NextRequest, resolved?: Sess
         cached: outcome.cached,
         result: outcome.result,
         ...(ctx.role === "key" ? { dailyFreeRemaining, dailyFreeLimit } : {}),
+        ...(ctx.sessionKind === "cli" ? { chargedUsd: 0, remainingCreditsUsd: ctx.creditsUsd, usedFreeQuota: usedFree } : {}),
       },
       { headers: { "Cache-Control": "no-store" } }
     );

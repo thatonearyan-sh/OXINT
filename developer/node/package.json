@@ -1,1 +1,32 @@
-{"name":"@thatonearyan/oxint","version":"1.2.5","type":"module","description":"OXINT API v1 client and CLI · t.me/thatonearyan","main":"./index.js","exports":"./index.js","bin":{"oxint":"./cli.js"},"engines":{"node":">=18"},"scripts":{"test":"node --test test.mjs"},"dependencies":{"@napi-rs/keyring":"^2.1.1"},"files":["README.md","cli.js","help-text.js","account.js","update-check.js","ui.js","workspace.js","history.js","index.js"]}
+{
+  "name": "@thatonearyan/oxint",
+  "version": "1.2.6",
+  "type": "module",
+  "description": "OXINT API v1 client and CLI \u00b7 t.me/thatonearyan",
+  "main": "./index.js",
+  "exports": "./index.js",
+  "bin": {
+    "oxint": "./cli.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "@napi-rs/keyring": "^2.1.1"
+  },
+  "files": [
+    "README.md",
+    "cli.js",
+    "help-text.js",
+    "account.js",
+    "update-check.js",
+    "ui.js",
+    "workspace.js",
+    "history.js",
+    "index.js",
+    "preferences.js"
+  ]
+}
